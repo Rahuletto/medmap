@@ -61,6 +61,7 @@
   },
   "overrides": {
     "@clerk/clerk-react": "^5.61.6",
+    "@clerk/shared": "^3.47.5",
     "baseline-browser-mapping": "^2.11.0",
     "glob": "^14.0.6",
     "picomatch": "^4.0.4",
