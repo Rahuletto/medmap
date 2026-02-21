@@ -4,20 +4,28 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useEmergencyData } from '@/lib/emergency-data-context';
 import { addMedication, getMedicationChecklist, setMedicationTaken } from '@/lib/medical-records';
-import type { MedicationChecklistItem, MedicationChecklistPeriod, Vital, VitalType } from '@/lib/types';
+import type {
+  MedicationChecklistItem,
+  MedicationChecklistPeriod,
+  Vital,
+  VitalType,
+} from '@/lib/types';
 import { addVital, getLatestVitals } from '@/lib/vitals';
 import { useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import {
   CalendarClockIcon,
+  ChartNoAxesCombinedIcon,
   CheckIcon,
   FlameIcon,
   FootprintsIcon,
   HeartPulseIcon,
+  MessageCircleIcon,
   MoonStarIcon,
   PlusIcon,
   ScaleIcon,
   SunIcon,
+  UserRoundIcon,
   XIcon,
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
@@ -85,10 +93,10 @@ export default function HomeScreen() {
   const [medicationPeriod, setMedicationPeriod] =
     React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [saving, setSaving] = React.useState(false);
-  const [currentPeriod, setCurrentPeriod] = React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
-  const [selectedPeriod, setSelectedPeriod] = React.useState<MedicationChecklistPeriod>(
-    getCurrentPeriod()
-  );
+  const [currentPeriod, setCurrentPeriod] =
+    React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
+  const [selectedPeriod, setSelectedPeriod] =
+    React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [togglingMedicationId, setTogglingMedicationId] = React.useState<string | null>(null);
 
   const refreshVitals = React.useCallback(async () => {
@@ -227,7 +235,11 @@ export default function HomeScreen() {
                 Let&apos;s keep your routine on track.
               </Text>
             </View>
-            <Button onPress={toggleColorScheme} size="icon" variant="ghost" className="rounded-full">
+            <Button
+              onPress={toggleColorScheme}
+              size="icon"
+              variant="ghost"
+              className="rounded-full">
               <Icon as={colorScheme === 'dark' ? MoonStarIcon : SunIcon} className="size-5" />
             </Button>
           </View>
@@ -252,7 +264,9 @@ export default function HomeScreen() {
                   <View
                     className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-sm text-fuchsia-100">{VITAL_CONFIG.calories.label}</Text>
+                      <Text className="text-sm text-fuchsia-100">
+                        {VITAL_CONFIG.calories.label}
+                      </Text>
                       <Icon as={FlameIcon} className="size-4 text-white" />
                     </View>
                     <Text className="text-3xl font-bold text-white">
@@ -268,7 +282,9 @@ export default function HomeScreen() {
                       <Text className="text-sm text-white/90">{VITAL_CONFIG.bpm.label}</Text>
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
                     </View>
-                    <Text className="text-3xl font-bold text-white">{formatVitalValue(vitals.bpm)}</Text>
+                    <Text className="text-3xl font-bold text-white">
+                      {formatVitalValue(vitals.bpm)}
+                    </Text>
                   </View>
                 </Pressable>
               </View>
@@ -332,17 +348,41 @@ export default function HomeScreen() {
                     <Icon as={CalendarClockIcon} className="size-5 text-sky-500" />
                   </View>
                   <Text className="mt-3 text-sm font-semibold">Records</Text>
-                  <Text className="text-xs text-muted-foreground">Medical history and timelines</Text>
+                  <Text className="text-xs text-muted-foreground">
+                    Medical history and timelines
+                  </Text>
                 </View>
               </Pressable>
 
-              <Pressable className="flex-1" onPress={() => openVitalShelf('bpm')}>
+              <Pressable className="flex-1" onPress={() => router.push('/(tabs)/map')}>
                 <View className="rounded-2xl border border-border bg-card p-4">
-                  <View className="size-10 items-center justify-center rounded-xl bg-emerald-500/15">
-                    <Icon as={PlusIcon} className="size-5 text-emerald-500" />
+                  <View className="size-10 items-center justify-center rounded-xl bg-indigo-500/15">
+                    <Icon as={ChartNoAxesCombinedIcon} className="size-5 text-indigo-500" />
                   </View>
-                  <Text className="mt-3 text-sm font-semibold">Record Vitals</Text>
-                  <Text className="text-xs text-muted-foreground">Add measurements quickly</Text>
+                  <Text className="mt-3 text-sm font-semibold">Graph</Text>
+                  <Text className="text-xs text-muted-foreground">View trends and charts</Text>
+                </View>
+              </Pressable>
+            </View>
+
+            <View className="flex-row gap-3">
+              <Pressable className="flex-1" onPress={() => router.push('/(tabs)/chatbot')}>
+                <View className="rounded-2xl border border-border bg-card p-4">
+                  <View className="size-10 items-center justify-center rounded-xl bg-amber-500/15">
+                    <Icon as={MessageCircleIcon} className="size-5 text-amber-500" />
+                  </View>
+                  <Text className="mt-3 text-sm font-semibold">Chat</Text>
+                  <Text className="text-xs text-muted-foreground">Ask health questions</Text>
+                </View>
+              </Pressable>
+
+              <Pressable className="flex-1" onPress={() => router.push('/(tabs)/profile')}>
+                <View className="rounded-2xl border border-border bg-card p-4">
+                  <View className="size-10 items-center justify-center rounded-xl bg-rose-500/15">
+                    <Icon as={UserRoundIcon} className="size-5 text-rose-500" />
+                  </View>
+                  <Text className="mt-3 text-sm font-semibold">Profile</Text>
+                  <Text className="text-xs text-muted-foreground">Emergency details</Text>
                 </View>
               </Pressable>
             </View>
@@ -353,7 +393,11 @@ export default function HomeScreen() {
               <Pressable onPress={openMedicationShelf}>
                 <Text className="text-lg font-semibold">Medication Checklist</Text>
               </Pressable>
-              <Button variant="outline" size="icon" className="rounded-full" onPress={openMedicationShelf}>
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-full"
+                onPress={openMedicationShelf}>
                 <Icon as={PlusIcon} className="size-4" />
               </Button>
             </View>
@@ -392,13 +436,17 @@ export default function HomeScreen() {
 
               <View className="gap-2">
                 {selectedPeriodTasks.length === 0 ? (
-                  <Text className="text-sm text-muted-foreground">No medications in this period.</Text>
+                  <Text className="text-sm text-muted-foreground">
+                    No medications in this period.
+                  </Text>
                 ) : null}
                 {selectedPeriodTasks.map((task) => (
                   <Pressable
                     key={task.medication_id}
                     onPress={() => toggleTask(task)}
-                    disabled={togglingMedicationId === task.medication_id || Boolean(checklistError)}
+                    disabled={
+                      togglingMedicationId === task.medication_id || Boolean(checklistError)
+                    }
                     className={`rounded-xl border px-3 py-2.5 ${
                       task.taken
                         ? 'border-emerald-400/40 bg-emerald-500/10'
@@ -414,7 +462,9 @@ export default function HomeScreen() {
                         className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
                           task.taken ? 'bg-emerald-500/20' : 'bg-zinc-500/15 dark:bg-zinc-400/15'
                         }`}>
-                        {task.taken ? <Icon as={CheckIcon} className="size-3.5 text-emerald-500" /> : null}
+                        {task.taken ? (
+                          <Icon as={CheckIcon} className="size-3.5 text-emerald-500" />
+                        ) : null}
                         <Text
                           className={`text-xs font-medium ${
                             task.taken
@@ -433,7 +483,11 @@ export default function HomeScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={activeShelf !== null} transparent animationType="slide" onRequestClose={closeShelf}>
+      <Modal
+        visible={activeShelf !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={closeShelf}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end">
