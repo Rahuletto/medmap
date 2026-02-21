@@ -84,9 +84,7 @@ function AppStack({
   const hasRequiredProfileData = Boolean(
     profile?.data.full_name?.trim() && profile?.data.aadhar_number?.trim()
   );
-  const needsOnboarding = isSignedIn
-    ? loaded && !profileError && !hasRequiredProfileData
-    : false;
+  const needsOnboarding = isSignedIn ? loaded && !profileError && !hasRequiredProfileData : false;
 
   if (isSignedIn && loading) {
     return null;

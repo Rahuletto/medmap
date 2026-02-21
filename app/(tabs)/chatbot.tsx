@@ -77,7 +77,7 @@ export default function ChatbotScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={8}>
         <View className="flex-1 px-4">
-          {/*<Text className="text-2xl font-bold">Health Chatbot</Text>*/}
+          {/*<Text className="text-2xl font-semibold">Health Chatbot</Text>*/}
           {/*<Text className="mt-1 text-sm text-muted-foreground">
             Quick health notes and reminders.
           </Text>*/}

@@ -77,7 +77,7 @@ export function SignInForm() {
 
   return (
     <View className="gap-4">
-      <Text className="text-2xl font-bold">Sign in</Text>
+      <Text className="text-2xl font-semibold">Sign in</Text>
       {step === 'email' ? <SocialConnections /> : null}
       {step === 'email' ? (
         <View className="flex-row items-center">
@@ -109,10 +109,7 @@ export function SignInForm() {
             <View className="flex-row items-center">
               <Label htmlFor="password">Password</Label>
               <Link asChild href={`/(auth)/forgot-password?email=${email}`}>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="ml-auto h-4 px-1 py-0 web:h-fit sm:h-4">
+                <Button variant="link" size="sm" className="ml-auto h-4 px-1 py-0 web:h-fit sm:h-4">
                   <Text className="font-normal leading-4">Forgot your password?</Text>
                 </Button>
               </Link>

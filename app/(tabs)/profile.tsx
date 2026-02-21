@@ -120,7 +120,7 @@ export default function ProfileScreen() {
               </AvatarFallback>
             </Avatar>
             <View className="items-center gap-1">
-              <Text className="text-center text-2xl font-bold">{userName}</Text>
+              <Text className="text-center text-2xl font-semibold">{userName}</Text>
               <Text className="text-center text-sm text-muted-foreground">
                 {user?.emailAddresses[0]?.emailAddress}
               </Text>

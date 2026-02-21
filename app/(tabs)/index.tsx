@@ -231,7 +231,7 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}>
           <View className="flex-row items-center justify-between">
             <View className="gap-1">
-              <Text className="text-3xl font-bold" style={{ fontFamily: APP_FONTS.semibold }}>
+              <Text className="text-3xl font-semibold" style={{ fontFamily: APP_FONTS.semibold }}>
                 Hello, {user?.firstName ?? 'there'}
               </Text>
               <Text className="text-sm text-muted-foreground">
@@ -261,7 +261,7 @@ export default function HomeScreen() {
                   </View>
                   <View>
                     <Text
-                      className="text-5xl font-bold text-white"
+                      className="text-5xl font-semibold text-white"
                       style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatWeightValue()}
                     </Text>
@@ -281,7 +281,7 @@ export default function HomeScreen() {
                       <Icon as={FlameIcon} className="size-4 text-white" />
                     </View>
                     <Text
-                      className="text-3xl font-bold text-white"
+                      className="text-3xl font-semibold text-white"
                       style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.calories)}
                     </Text>
@@ -296,7 +296,7 @@ export default function HomeScreen() {
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
                     </View>
                     <Text
-                      className="text-3xl font-bold text-white"
+                      className="text-3xl font-semibold text-white"
                       style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.bpm)}
                     </Text>
@@ -312,7 +312,7 @@ export default function HomeScreen() {
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
                   <View className="flex-row items-end justify-between">
                     <Text
-                      className="text-3xl font-bold text-sky-950"
+                      className="text-3xl font-semibold text-sky-950"
                       style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.steps)}
                     </Text>

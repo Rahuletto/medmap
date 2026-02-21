@@ -71,7 +71,7 @@ export function SignUpForm() {
 
   return (
     <View className="gap-4">
-      <Text className="text-2xl font-bold">Sign up</Text>
+      <Text className="text-2xl font-semibold">Sign up</Text>
       {step === 'email' ? <SocialConnections /> : null}
       {step === 'email' ? (
         <View className="flex-row items-center">
