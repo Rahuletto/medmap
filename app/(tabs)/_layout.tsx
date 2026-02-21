@@ -24,11 +24,13 @@ export default function TabLayout() {
         default: {
           color: isAndroid ? androidDefaultItemColor : '#111111',
           fontSize: isAndroid ? 12 : 10,
+          fontFamily: isAndroid ? 'SFProDisplay-Semibold' : '',
           fontWeight: '500',
         },
         selected: {
           color: '#FF4F4F',
           fontSize: isAndroid ? 12 : 10,
+          fontFamily: isAndroid ? 'SFProDisplay-Semibold' : '',
           fontWeight: isAndroid ? '600' : '500',
         },
       }}
