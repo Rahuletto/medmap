@@ -6,9 +6,17 @@ import { useEmergencyData } from '@/lib/emergency-data-context';
 import { upsertProfile } from '@/lib/medical-records';
 import type { BloodGroup } from '@/lib/types';
 import { useAuth, useUser } from '@clerk/clerk-expo';
-import { XIcon } from 'lucide-react-native';
+import { PencilIcon, XIcon } from 'lucide-react-native';
 import * as React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -60,6 +68,19 @@ export default function ProfileScreen() {
       .filter(Boolean);
   }
 
+  function toDialablePhone(phone: string): string {
+    return phone.replace(/[^\d+]/g, '');
+  }
+
+  async function openDialer(phone: string) {
+    const dialablePhone = toDialablePhone(phone);
+    if (!dialablePhone) return;
+    const dialerUrl = `tel:${dialablePhone}`;
+    const supported = await Linking.canOpenURL(dialerUrl);
+    if (!supported) return;
+    await Linking.openURL(dialerUrl);
+  }
+
   async function handleSaveProfile() {
     if (!user?.id) return;
     setSaving(true);
@@ -91,103 +112,119 @@ export default function ProfileScreen() {
           className="flex-1"
           contentContainerClassName="gap-5 px-4 pb-32 pt-6"
           showsVerticalScrollIndicator={false}>
-        <View className="items-center gap-3">
-          <Avatar alt={`${userName}'s avatar`} className="size-24">
-            <AvatarImage source={user?.imageUrl ? { uri: user.imageUrl } : undefined} />
-            <AvatarFallback>
-              <Text className="text-lg font-semibold">{userInitials}</Text>
-            </AvatarFallback>
-          </Avatar>
-          <View className="items-center gap-1">
-            <Text className="text-center text-2xl font-bold">{userName}</Text>
-            <Text className="text-center text-sm text-muted-foreground">
-              {user?.emailAddresses[0]?.emailAddress}
-            </Text>
+          <View className="items-center gap-3">
+            <Avatar alt={`${userName}'s avatar`} className="size-24">
+              <AvatarImage source={user?.imageUrl ? { uri: user.imageUrl } : undefined} />
+              <AvatarFallback>
+                <Text className="text-lg font-semibold">{userInitials}</Text>
+              </AvatarFallback>
+            </Avatar>
+            <View className="items-center gap-1">
+              <Text className="text-center text-2xl font-bold">{userName}</Text>
+              <Text className="text-center text-sm text-muted-foreground">
+                {user?.emailAddresses[0]?.emailAddress}
+              </Text>
+            </View>
           </View>
-        </View>
 
           <View className="gap-3 rounded-2xl border border-border bg-card p-4">
             <View className="flex-row items-center justify-between">
               <Text className="text-lg font-semibold">Emergency Details</Text>
-              <Button variant="outline" size="sm" onPress={() => setEditing(true)}>
-                <Text>Edit</Text>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-fit w-fit rounded-full !border-none border-transparent shadow-none outline-none"
+                onPress={() => setEditing(true)}
+                accessibilityLabel="Edit profile">
+                <PencilIcon className="size-2 text-foreground" />
               </Button>
             </View>
-          <DetailRow label="Full Name" value={userName} />
-          <DetailRow label="Aadhar Number" value={profile?.data.aadhar_number ?? 'Not set'} />
-          <DetailRow label="Blood Group" value={profile?.blood_group ?? 'Not set'} />
-          <DetailRow
-            label="Height"
-            value={
-              typeof profile?.data?.height_cm === 'number'
-                ? `${profile.data.height_cm} cm`
-                : 'Not set'
-            }
-          />
-          <DetailRow
-            label="Weight"
-            value={
-              typeof profile?.data?.weight_kg === 'number'
-                ? `${profile.data.weight_kg} kg`
-                : 'Not set'
-            }
-          />
-          <DetailRow
-            label="Allergies"
-            value={
-              profile?.data?.allergies?.length ? profile.data.allergies.join(', ') : 'None listed'
-            }
-          />
-          <DetailRow
-            label="Medical History"
-            value={
-              profile?.data?.medical_history?.length
-                ? profile.data.medical_history.join(', ')
-                : 'None listed'
-            }
-          />
-          <DetailRow
-            label="Primary Phone"
-            value={profile?.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? 'Not set'}
-          />
-        </View>
+            <DetailRow label="Full Name" value={userName} />
+            <DetailRow label="Aadhar Number" value={profile?.data.aadhar_number ?? 'Not set'} />
+            <DetailRow label="Blood Group" value={profile?.blood_group ?? 'Not set'} />
+            <DetailRow
+              label="Height"
+              value={
+                typeof profile?.data?.height_cm === 'number'
+                  ? `${profile.data.height_cm} cm`
+                  : 'Not set'
+              }
+            />
+            <DetailRow
+              label="Weight"
+              value={
+                typeof profile?.data?.weight_kg === 'number'
+                  ? `${profile.data.weight_kg} kg`
+                  : 'Not set'
+              }
+            />
+            <DetailRow
+              label="Allergies"
+              value={
+                profile?.data?.allergies?.length ? profile.data.allergies.join(', ') : 'None listed'
+              }
+            />
+            <DetailRow
+              label="Medical History"
+              value={
+                profile?.data?.medical_history?.length
+                  ? profile.data.medical_history.join(', ')
+                  : 'None listed'
+              }
+            />
+            <DetailRow
+              label="Primary Phone"
+              value={
+                profile?.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? 'Not set'
+              }
+            />
+          </View>
 
-          <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-          <Text className="text-lg font-semibold">Emergency Contacts</Text>
-          {loading ? <Text className="text-sm text-muted-foreground">Loading...</Text> : null}
-          {!loading && contactsError ? (
-            <Text className="text-sm text-destructive">
-              Contacts unavailable right now. Check Supabase permissions.
-            </Text>
-          ) : null}
-          {!loading && contacts.length === 0 ? (
-            <Text className="text-sm text-muted-foreground">No emergency contacts added yet.</Text>
-          ) : null}
-          {contacts.map((contact) => (
-            <View
-              key={contact.id}
-              className="rounded-xl border border-border bg-background px-3 py-2.5">
-              <Text className="font-semibold">{contact.name}</Text>
-              <Text className="text-sm text-muted-foreground">{contact.relationship}</Text>
-              <Text className="text-sm">{contact.phone}</Text>
-            </View>
-          ))}
-        </View>
+          <View className="gap-3">
+            <Text className="text-lg font-semibold">Emergency Contacts</Text>
+            {loading ? <Text className="text-sm text-muted-foreground">Loading...</Text> : null}
+            {!loading && contactsError ? (
+              <Text className="text-sm text-destructive">
+                Contacts unavailable right now. Check Supabase permissions.
+              </Text>
+            ) : null}
+            {!loading && contacts.length === 0 ? (
+              <Text className="text-sm text-muted-foreground">
+                No emergency contacts added yet.
+              </Text>
+            ) : null}
+            {contacts.map((contact) => (
+              <Pressable
+                key={contact.id}
+                onPress={() => {
+                  void openDialer(contact.phone);
+                }}
+                className="rounded-xl border border-border bg-background px-3 py-2.5">
+                <Text className="font-semibold">{contact.name}</Text>
+                <Text className="text-sm text-muted-foreground">{contact.relationship}</Text>
+                <Text className="text-sm">{contact.phone}</Text>
+              </Pressable>
+            ))}
+          </View>
 
           <View className="flex items-center justify-center gap-2">
-          <Button
-            className="h-auto w-fit rounded-3xl px-12"
-            variant="destructive"
-            onPress={async () => {
-              await signOut();
-            }}>
-            <Text className="text-lg font-semibold">Sign Out</Text>
-          </Button>
+            <Button
+              className="h-auto w-fit rounded-3xl px-12"
+              variant="destructive"
+              onPress={async () => {
+                await signOut();
+              }}>
+              <Text className="text-lg font-semibold">Sign Out</Text>
+            </Button>
           </View>
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={editing} transparent animationType="slide" onRequestClose={() => setEditing(false)}>
+      <Modal
+        visible={editing}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditing(false)}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end">
@@ -195,7 +232,11 @@ export default function ProfileScreen() {
           <View className="rounded-t-3xl border-t border-border bg-background px-5 pb-10 pt-6">
             <View className="mb-4 flex-row items-center justify-between">
               <Text className="text-lg font-semibold">Edit Profile</Text>
-              <Button variant="ghost" size="icon" className="rounded-full" onPress={() => setEditing(false)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                onPress={() => setEditing(false)}>
                 <XIcon className="size-5 text-foreground" />
               </Button>
             </View>
