@@ -321,30 +321,30 @@ export default function OnboardingScreen() {
 
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-        className="absolute inset-x-0 bottom-4 px-4 pt-3">
+        className="absolute inset-x-0 bottom-1 flex items-center justify-center px-4 pt-3">
         <View className="flex-row gap-2">
           {step > 1 ? (
             <Button
               variant="outline"
-              className="h-12 max-w-[150px] flex-1 rounded-full"
+              className="h-12 max-w-[120px] flex-1 rounded-full"
               onPress={previousStep}>
-              <Text>Back</Text>
+              <Text className="text-lg">Back</Text>
             </Button>
           ) : null}
 
           {step < TOTAL_STEPS ? (
             <Button
-              className="h-12 flex-1 rounded-full bg-signature"
+              className="h-12 rounded-2xl bg-signature px-16 active:bg-signature/80"
               onPress={nextStep}
               disabled={!canContinue}>
-              <Text className="font-semibold text-background">Continue</Text>
+              <Text className="text-lg font-semibold text-background">Continue</Text>
             </Button>
           ) : (
             <Button
-              className="h-12 flex-1 rounded-full bg-signature"
+              className="h-12 rounded-2xl bg-signature px-16 active:bg-signature/80"
               onPress={finishOnboarding}
               disabled={!canFinish}>
-              <Text className="font-semibold text-background">
+              <Text className="text-lg font-semibold text-background">
                 {saving ? 'Saving...' : 'Finish setup'}
               </Text>
             </Button>
@@ -409,10 +409,7 @@ function PersonalDetailsStep({
     }
   }
 
-  function handleChunkKeyPress(
-    index: number,
-    e: { nativeEvent: { key: string } }
-  ) {
+  function handleChunkKeyPress(index: number, e: { nativeEvent: { key: string } }) {
     if (e.nativeEvent.key === 'Backspace' && !aadharChunks[index] && index > 0) {
       refs[index - 1].current?.focus();
     }
@@ -423,43 +420,40 @@ function PersonalDetailsStep({
       <Input value={fullName} onChangeText={onChangeFullName} placeholder="Full name" />
 
       <View className="gap-1.5">
-        <Text className="text-xs uppercase tracking-wide text-muted-foreground">Aadhar Number</Text>
-        <View className="rounded-2xl border border-border/70 bg-card/70 p-3">
-          <View className="flex-row items-center justify-between">
-          <Input
-            ref={aadharRef1}
-            value={aadharChunks[0]}
-            onChangeText={(value) => handleChunkChange(0, value)}
-            onKeyPress={(e) => handleChunkKeyPress(0, e)}
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="XXXX"
-            className="h-12 flex-1 rounded-xl bg-background text-center text-base tracking-widest"
-          />
-          <Text className="px-2 text-muted-foreground/70">-</Text>
-          <Input
-            ref={aadharRef2}
-            value={aadharChunks[1]}
-            onChangeText={(value) => handleChunkChange(1, value)}
-            onKeyPress={(e) => handleChunkKeyPress(1, e)}
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="XXXX"
-            className="h-12 flex-1 rounded-xl bg-background text-center text-base tracking-widest"
-          />
-          <Text className="px-2 text-muted-foreground/70">-</Text>
-          <Input
-            ref={aadharRef3}
-            value={aadharChunks[2]}
-            onChangeText={(value) => handleChunkChange(2, value)}
-            onKeyPress={(e) => handleChunkKeyPress(2, e)}
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="XXXX"
-            className="h-12 flex-1 rounded-xl bg-background text-center text-base tracking-widest"
-          />
+        <Text className="text-xs text-muted-foreground">Aadhar Number</Text>
+        <View className="">
+          <View className="flex-row items-center justify-between gap-2">
+            <Input
+              ref={aadharRef1}
+              value={aadharChunks[0]}
+              onChangeText={(value) => handleChunkChange(0, value)}
+              onKeyPress={(e) => handleChunkKeyPress(0, e)}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="XXXX"
+              className="flex-1 rounded-l-2xl rounded-r-md bg-background text-center font-mono"
+            />
+            <Input
+              ref={aadharRef2}
+              value={aadharChunks[1]}
+              onChangeText={(value) => handleChunkChange(1, value)}
+              onKeyPress={(e) => handleChunkKeyPress(1, e)}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="XXXX"
+              className="flex-1 rounded-md bg-background text-center font-mono"
+            />
+            <Input
+              ref={aadharRef3}
+              value={aadharChunks[2]}
+              onChangeText={(value) => handleChunkChange(2, value)}
+              onKeyPress={(e) => handleChunkKeyPress(2, e)}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="XXXX"
+              className="flex-1 rounded-l-md rounded-r-2xl bg-background text-center font-mono"
+            />
           </View>
-          <Text className="mt-2 text-xs text-muted-foreground">Format: XXXX-XXXX-XXXX</Text>
         </View>
       </View>
 
@@ -609,20 +603,22 @@ function MetricStepper({
     <View className="rounded-2xl border border-border/70 bg-card/70 px-4 py-4">
       <View className="mb-3 flex-row items-center justify-between">
         <Text className="text-sm font-semibold text-foreground">{label}</Text>
-        <Text className="text-xs text-muted-foreground">
+        {/*<Text className="text-xs text-muted-foreground">
           {min}-{max} {unit}
-        </Text>
+        </Text>*/}
       </View>
 
-      <View className="flex-row items-center justify-between">
-        <Pressable
+      <View className="flex-row items-center justify-center">
+        {/*<Pressable
           onPress={decrease}
           disabled={!canDecrease}
           className={`h-11 w-11 items-center justify-center rounded-full border ${
             canDecrease ? 'border-border bg-muted/50' : 'border-border/50 bg-muted/20'
           }`}>
-          <Text className={`${canDecrease ? 'text-foreground' : 'text-muted-foreground/60'}`}>-</Text>
-        </Pressable>
+          <Text className={`${canDecrease ? 'text-foreground' : 'text-muted-foreground/60'}`}>
+            -
+          </Text>
+        </Pressable>*/}
 
         <View className="items-center">
           {editing ? (
@@ -633,7 +629,7 @@ function MetricStepper({
               keyboardType="number-pad"
               onBlur={commitEdit}
               onSubmitEditing={commitEdit}
-              className="h-12 min-w-28 rounded-xl bg-background text-center text-2xl font-semibold"
+              className="font-semibold! border-0 text-3xl text-foreground shadow-none"
             />
           ) : (
             <Pressable onPress={startEditing} className="items-center px-3 py-1">
@@ -645,14 +641,16 @@ function MetricStepper({
           <Text className="text-sm text-muted-foreground">{unit}</Text>
         </View>
 
-        <Pressable
+        {/*<Pressable
           onPress={increase}
           disabled={!canIncrease}
           className={`h-11 w-11 items-center justify-center rounded-full border ${
             canIncrease ? 'border-signature/50 bg-signature/10' : 'border-border/50 bg-muted/20'
           }`}>
-          <Text className={`${canIncrease ? 'text-signature' : 'text-muted-foreground/60'}`}>+</Text>
-        </Pressable>
+          <Text className={`${canIncrease ? 'text-signature' : 'text-muted-foreground/60'}`}>
+            +
+          </Text>
+        </Pressable>*/}
       </View>
     </View>
   );
@@ -674,9 +672,7 @@ function EditableListStep({
   return (
     <View className="overflow-hidden rounded-2xl border border-border/70 bg-card/70">
       <View className="flex-row items-center border-b border-border/60 bg-muted/30 px-4 py-2.5">
-        <Text className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {labelPrefix}
-        </Text>
+        <Text className="flex-1 text-xs font-semibold text-muted-foreground">{labelPrefix}</Text>
       </View>
 
       {items.map((item, index) => (
@@ -687,7 +683,7 @@ function EditableListStep({
             value={item}
             onChangeText={(value) => onChangeItem(index, value)}
             placeholder={`${labelPrefix} ${index + 1}`}
-            className="flex-1 px-0 text-foreground"
+            className="flex-1 px-0 py-2 text-foreground"
             placeholderTextColor="rgba(120,120,120,0.8)"
             style={{ fontFamily: APP_FONTS.regular }}
           />
@@ -761,8 +757,9 @@ function EmergencyContactsStep({
               keyboardType="phone-pad"
             />
 
-            <View className="gap-2">
+            <View className="relative gap-2">
               <Input
+                className={`${showSuggestions ? 'rounded-b-none border-b-0' : ''}`}
                 value={contact.relationship}
                 onChangeText={(relationship) => {
                   onChangeContact(index, { relationship });
@@ -776,7 +773,7 @@ function EmergencyContactsStep({
               />
 
               {showSuggestions ? (
-                <View className="overflow-hidden rounded-xl border border-border/70 bg-card">
+                <View className="absolute top-10 z-10 w-full overflow-hidden rounded-b-2xl border border-border/70 bg-card">
                   {suggestions.map((item) => (
                     <Pressable
                       key={`${index}-${item}`}
