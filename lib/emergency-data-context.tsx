@@ -6,6 +6,8 @@ type EmergencyDataContextValue = {
   loading: boolean;
   loaded: boolean;
   error: string | null;
+  profileError: string | null;
+  contactsError: string | null;
   profile: Profile | null;
   contacts: EmergencyContact[];
   refresh: () => Promise<void>;
@@ -25,6 +27,8 @@ export function EmergencyDataProvider({
   const [loading, setLoading] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [profileError, setProfileError] = React.useState<string | null>(null);
+  const [contactsError, setContactsError] = React.useState<string | null>(null);
   const [profile, setProfile] = React.useState<Profile | null>(null);
   const [contacts, setContacts] = React.useState<EmergencyContact[]>([]);
 
@@ -35,25 +39,60 @@ export function EmergencyDataProvider({
       setLoading(false);
       setLoaded(true);
       setError(null);
+      setProfileError(null);
+      setContactsError(null);
       return;
     }
 
     setLoading(true);
     setError(null);
-    try {
-      const [loadedProfile, loadedContacts] = await Promise.all([
-        getProfile(userId),
-        getEmergencyContacts(userId),
-      ]);
-      setProfile(loadedProfile);
-      setContacts(loadedContacts);
-    } catch (error) {
-      console.error(error);
-      setError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setLoading(false);
-      setLoaded(true);
+    setProfileError(null);
+    setContactsError(null);
+
+    const [profileResult, contactsResult] = await Promise.allSettled([
+      getProfile(userId),
+      getEmergencyContacts(userId),
+    ]);
+
+    if (profileResult.status === 'fulfilled') {
+      setProfile(profileResult.value);
+    } else {
+      const message =
+        profileResult.reason instanceof Error
+          ? profileResult.reason.message
+          : String(profileResult.reason);
+      setProfile(null);
+      setProfileError(message);
+      console.error(profileResult.reason);
     }
+
+    if (contactsResult.status === 'fulfilled') {
+      setContacts(contactsResult.value);
+    } else {
+      const message =
+        contactsResult.reason instanceof Error
+          ? contactsResult.reason.message
+          : String(contactsResult.reason);
+      setContacts([]);
+      setContactsError(message);
+      console.error(contactsResult.reason);
+    }
+
+    const mergedError =
+      [profileResult, contactsResult]
+        .filter((result) => result.status === 'rejected')
+        .map((result) =>
+          result.status === 'rejected'
+            ? result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason)
+            : ''
+        )
+        .join(' | ') || null;
+
+    setError(mergedError);
+    setLoading(false);
+    setLoaded(true);
   }, [isSignedIn, userId]);
 
   React.useEffect(() => {
@@ -61,7 +100,17 @@ export function EmergencyDataProvider({
   }, [refresh]);
 
   return (
-    <EmergencyDataContext.Provider value={{ loading, loaded, error, profile, contacts, refresh }}>
+    <EmergencyDataContext.Provider
+      value={{
+        loading,
+        loaded,
+        error,
+        profileError,
+        contactsError,
+        profile,
+        contacts,
+        refresh,
+      }}>
       {children}
     </EmergencyDataContext.Provider>
   );

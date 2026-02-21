@@ -16,7 +16,7 @@ const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 
 export default function ProfileScreen() {
   const { user } = useUser();
   const { signOut } = useAuth();
-  const { profile, contacts, loading, refresh } = useEmergencyData();
+  const { profile, contacts, loading, contactsError, refresh } = useEmergencyData();
   const [editing, setEditing] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [fullName, setFullName] = React.useState('');
@@ -155,6 +155,11 @@ export default function ProfileScreen() {
           <View className="gap-3 rounded-2xl border border-border bg-card p-4">
           <Text className="text-lg font-semibold">Emergency Contacts</Text>
           {loading ? <Text className="text-sm text-muted-foreground">Loading...</Text> : null}
+          {!loading && contactsError ? (
+            <Text className="text-sm text-destructive">
+              Contacts unavailable right now. Check Supabase permissions.
+            </Text>
+          ) : null}
           {!loading && contacts.length === 0 ? (
             <Text className="text-sm text-muted-foreground">No emergency contacts added yet.</Text>
           ) : null}

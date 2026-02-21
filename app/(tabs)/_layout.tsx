@@ -11,6 +11,16 @@ export default function TabLayout() {
         <Icon sf={{ default: 'list.clipboard', selected: 'list.clipboard.fill' }} />
         <Label>Records</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="map">
+        <Icon
+          sf={{
+            default: 'point.3.filled.connected.trianglepath.dotted',
+            selected: 'point.3.filled.connected.trianglepath.dotted',
+          }}
+        />
+
+        <Label>Graph</Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="chatbot">
         <Icon sf={{ default: 'message', selected: 'message.fill' }} />
         <Label>Chat</Label>

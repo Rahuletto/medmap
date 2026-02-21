@@ -45,7 +45,7 @@ export default function RootLayout() {
 SplashScreen.preventAutoHideAsync();
 
 function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
-  const { isSignedIn, isLoaded, getToken, userId } = useAuth();
+  const { isSignedIn, isLoaded, userId } = useAuth();
 
   React.useEffect(() => {
     if (isLoaded) {
@@ -54,22 +54,13 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
   }, [isLoaded]);
 
   React.useEffect(() => {
-    setSupabaseAccessTokenProvider(async () => {
-      try {
-        return await getToken({ template: 'supabase' });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.includes('No JWT template exists with name')) {
-          return getToken();
-        }
-        throw error;
-      }
-    });
+    // Dev fallback: use Supabase anon role only (no Clerk JWT attached).
+    setSupabaseAccessTokenProvider(null);
 
     return () => {
       setSupabaseAccessTokenProvider(null);
     };
-  }, [getToken]);
+  }, []);
 
   if (!isLoaded) {
     return null;
@@ -89,9 +80,13 @@ function AppStack({
   colorScheme: 'light' | 'dark';
   isSignedIn: boolean | undefined;
 }) {
-  const { profile, contacts, loading, loaded, error } = useEmergencyData();
-  const hasEmergencyData = Boolean(profile) && contacts.length > 0;
-  const needsOnboarding = isSignedIn ? !error && loaded && !hasEmergencyData : false;
+  const { profile, loading, loaded, profileError } = useEmergencyData();
+  const hasRequiredProfileData = Boolean(
+    profile?.data.full_name?.trim() && profile?.data.aadhar_number?.trim()
+  );
+  const needsOnboarding = isSignedIn
+    ? loaded && !profileError && !hasRequiredProfileData
+    : false;
 
   if (isSignedIn && loading) {
     return null;

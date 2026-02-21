@@ -6,11 +6,14 @@ import type {
   DoctorVisitInsert,
   EmergencyContact,
   EmergencyContactInsert,
+  MedicationChecklistItem,
   Medication,
+  MedicationAdherence,
   MedicationData,
   MedicationInsert,
   Profile,
   ProfileData,
+  RecordsSearchItem,
 } from '@/lib/types';
 
 function ensureStringArray(value: unknown): string[] {
@@ -46,7 +49,8 @@ export async function getProfile(userId: string): Promise<Profile | null> {
     .eq('user_id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) throw error;
+  if (!data) return null;
 
   return {
     user_id: data.user_id,
@@ -305,4 +309,134 @@ export async function updateMedication(
 export async function deleteMedication(id: string): Promise<void> {
   const { error } = await supabase.from('medications').delete().eq('id', id);
   if (error) throw error;
+}
+
+function inferMedicationPeriod(frequency: string | null | undefined): MedicationChecklistItem['period'] {
+  const normalized = (frequency ?? '').toLowerCase();
+  if (normalized.includes('night')) return 'Night';
+  if (normalized.includes('evening')) return 'Evening';
+  return 'Morning';
+}
+
+export async function getMedicationChecklist(
+  userId: string,
+  takenOn: string
+): Promise<MedicationChecklistItem[]> {
+  const { data: medications, error: medicationsError } = await supabase
+    .from('medications')
+    .select('id,name,dosage,frequency,active')
+    .eq('user_id', userId)
+    .eq('active', true)
+    .order('created_at', { ascending: false });
+
+  if (medicationsError) throw medicationsError;
+
+  const { data: adherenceRows, error: adherenceError } = await supabase
+    .from('medication_adherence')
+    .select('medication_id,taken')
+    .eq('user_id', userId)
+    .eq('taken_on', takenOn);
+
+  if (adherenceError) throw adherenceError;
+
+  const takenMap = new Map<string, boolean>();
+  for (const row of adherenceRows ?? []) {
+    takenMap.set(row.medication_id, Boolean(row.taken));
+  }
+
+  return (medications ?? []).map((row) => ({
+    medication_id: row.id,
+    name: row.name ?? 'Untitled medication',
+    dose: row.dosage ?? '',
+    period: inferMedicationPeriod(row.frequency),
+    taken: takenMap.get(row.id) ?? false,
+  }));
+}
+
+export async function setMedicationTaken(
+  userId: string,
+  medicationId: string,
+  takenOn: string,
+  taken: boolean
+): Promise<void> {
+  const payload: Omit<MedicationAdherence, 'id' | 'created_at' | 'updated_at'> = {
+    user_id: userId,
+    medication_id: medicationId,
+    taken_on: takenOn,
+    taken,
+  };
+
+  const { error } = await supabase
+    .from('medication_adherence')
+    .upsert(payload, { onConflict: 'user_id,medication_id,taken_on' });
+  if (error) throw error;
+}
+
+export async function getRecordsSearchItems(userId: string): Promise<RecordsSearchItem[]> {
+  const [profile, visits, medications, vitalsResult] = await Promise.all([
+    getProfile(userId),
+    getDoctorVisits(userId),
+    getMedications(userId),
+    supabase
+      .from('vitals')
+      .select('id,type,value,recorded_at')
+      .eq('user_id', userId)
+      .order('recorded_at', { ascending: false })
+      .limit(100),
+  ]);
+
+  if (vitalsResult.error) throw vitalsResult.error;
+
+  const medicalHistoryItems: RecordsSearchItem[] = (profile?.data.medical_history ?? []).map(
+    (entry, index) => ({
+      id: `mh-${index}-${entry}`,
+      type: 'medical_history',
+      title: entry,
+      subtitle: 'Medical history',
+      keywords: [entry, 'medical history'],
+      sort_date: profile?.updated_at ?? profile?.created_at ?? new Date(0).toISOString(),
+    })
+  );
+
+  const visitItems: RecordsSearchItem[] = visits.map((visit) => ({
+    id: `dv-${visit.id}`,
+    type: 'doctor_visit',
+    title: visit.data.doctor_name || 'Doctor Visit',
+    subtitle: `${visit.visit_date} • ${visit.data.specialty || 'General'}`,
+    keywords: [
+      visit.data.doctor_name,
+      visit.data.specialty,
+      visit.data.diagnosis,
+      visit.data.notes,
+      ...visit.data.prescriptions,
+    ].filter(Boolean),
+    sort_date: visit.visit_date,
+  }));
+
+  const medicationItems: RecordsSearchItem[] = medications.map((medication) => ({
+    id: `med-${medication.id}`,
+    type: 'medication',
+    title: medication.data.name || 'Medication',
+    subtitle: `${medication.data.dosage || 'No dose'} • ${medication.data.frequency || 'No frequency'}`,
+    keywords: [
+      medication.data.name,
+      medication.data.dosage,
+      medication.data.frequency,
+      medication.data.notes,
+    ].filter(Boolean),
+    sort_date: medication.updated_at ?? medication.created_at,
+  }));
+
+  const vitalItems: RecordsSearchItem[] = (vitalsResult.data ?? []).map((vital) => ({
+    id: `vital-${vital.id}`,
+    type: 'vital',
+    title: `${String(vital.type).toUpperCase()} • ${vital.value}`,
+    subtitle: new Date(vital.recorded_at).toLocaleString(),
+    keywords: [String(vital.type), String(vital.value)],
+    sort_date: vital.recorded_at,
+  }));
+
+  return [...medicalHistoryItems, ...visitItems, ...medicationItems, ...vitalItems].sort((a, b) =>
+    b.sort_date.localeCompare(a.sort_date)
+  );
 }

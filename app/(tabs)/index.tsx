@@ -2,7 +2,9 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import type { Vital, VitalType } from '@/lib/types';
+import { useEmergencyData } from '@/lib/emergency-data-context';
+import { addMedication, getMedicationChecklist, setMedicationTaken } from '@/lib/medical-records';
+import type { MedicationChecklistItem, MedicationChecklistPeriod, Vital, VitalType } from '@/lib/types';
 import { addVital, getLatestVitals } from '@/lib/vitals';
 import { useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
@@ -13,7 +15,6 @@ import {
   FootprintsIcon,
   HeartPulseIcon,
   MoonStarIcon,
-  PillIcon,
   PlusIcon,
   ScaleIcon,
   SunIcon,
@@ -32,13 +33,6 @@ const VITAL_CONFIG = {
     placeholder: '72',
     cardClassName: 'bg-teal-700',
   },
-  weight: {
-    label: 'Current Weight',
-    unit: 'kg',
-    icon: ScaleIcon,
-    placeholder: '70',
-    cardClassName: 'bg-zinc-900 dark:bg-zinc-800',
-  },
   calories: {
     label: 'Calories',
     unit: 'kcal',
@@ -55,61 +49,71 @@ const VITAL_CONFIG = {
   },
 } as const;
 
-type MedicationPeriod = 'Morning' | 'Evening' | 'Night';
+const PERIODS: MedicationChecklistPeriod[] = ['Morning', 'Evening', 'Night'];
 
-type MedicationTask = {
-  id: string;
-  name: string;
-  dose: string;
-  period: MedicationPeriod;
-  taken: boolean;
-};
-
-const MEDICATION_TASKS_INITIAL: MedicationTask[] = [
-  { id: 'm1', name: 'Metformin', dose: '500 mg', period: 'Morning', taken: false },
-  { id: 'm2', name: 'Vitamin D3', dose: '1000 IU', period: 'Morning', taken: true },
-  { id: 'm3', name: 'Omega 3', dose: '1 capsule', period: 'Evening', taken: false },
-  { id: 'm4', name: 'Atorvastatin', dose: '20 mg', period: 'Night', taken: false },
-  { id: 'm5', name: 'Magnesium', dose: '250 mg', period: 'Night', taken: true },
-];
-
-const PERIODS: MedicationPeriod[] = ['Morning', 'Evening', 'Night'];
-
-function getCurrentPeriod(): MedicationPeriod {
+function getCurrentPeriod(): MedicationChecklistPeriod {
   const hour = new Date().getHours();
   if (hour < 12) return 'Morning';
   if (hour < 18) return 'Evening';
   return 'Night';
 }
 
+function getTodayDateString(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useUser();
+  const { profile } = useEmergencyData();
   const { colorScheme, toggleColorScheme } = useColorScheme();
+  const userId = user?.id;
+
   const [vitals, setVitals] = React.useState<Record<VitalType, Vital | null>>({
     bpm: null,
     weight: null,
     calories: null,
     steps: null,
   });
+  const [tasks, setTasks] = React.useState<MedicationChecklistItem[]>([]);
+  const [checklistError, setChecklistError] = React.useState<string | null>(null);
   const [activeShelf, setActiveShelf] = React.useState<'vital' | 'medication' | null>(null);
-  const [activeVitalType, setActiveVitalType] = React.useState<VitalType>('bpm');
+  const [activeVitalType, setActiveVitalType] = React.useState<Exclude<VitalType, 'weight'>>('bpm');
   const [inputValue, setInputValue] = React.useState('');
   const [medicationName, setMedicationName] = React.useState('');
   const [medicationDose, setMedicationDose] = React.useState('');
   const [medicationPeriod, setMedicationPeriod] =
-    React.useState<MedicationPeriod>(getCurrentPeriod());
+    React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [saving, setSaving] = React.useState(false);
-  const [currentPeriod, setCurrentPeriod] = React.useState<MedicationPeriod>(getCurrentPeriod());
-  const [selectedPeriod, setSelectedPeriod] = React.useState<MedicationPeriod>(getCurrentPeriod());
-  const [tasks, setTasks] = React.useState(MEDICATION_TASKS_INITIAL);
-  const userId = user?.id;
+  const [currentPeriod, setCurrentPeriod] = React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
+  const [selectedPeriod, setSelectedPeriod] = React.useState<MedicationChecklistPeriod>(
+    getCurrentPeriod()
+  );
+  const [togglingMedicationId, setTogglingMedicationId] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (userId) {
-      getLatestVitals(userId).then(setVitals).catch(console.error);
+  const refreshVitals = React.useCallback(async () => {
+    if (!userId) return;
+    const nextVitals = await getLatestVitals(userId);
+    setVitals(nextVitals);
+  }, [userId]);
+
+  const refreshChecklist = React.useCallback(async () => {
+    if (!userId) return;
+    try {
+      setChecklistError(null);
+      const result = await getMedicationChecklist(userId, getTodayDateString());
+      setTasks(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setChecklistError(message);
+      setTasks([]);
     }
   }, [userId]);
+
+  React.useEffect(() => {
+    refreshVitals().catch(console.error);
+    refreshChecklist().catch(console.error);
+  }, [refreshChecklist, refreshVitals]);
 
   React.useEffect(() => {
     setCurrentPeriod(getCurrentPeriod());
@@ -119,7 +123,7 @@ export default function HomeScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  function openVitalShelf(type: VitalType) {
+  function openVitalShelf(type: Exclude<VitalType, 'weight'>) {
     setActiveVitalType(type);
     setInputValue('');
     setActiveShelf('vital');
@@ -144,44 +148,68 @@ export default function HomeScreen() {
     setSaving(true);
     try {
       await addVital({ user_id: userId, type: activeVitalType, value: parseFloat(inputValue) });
-      const updated = await getLatestVitals(userId);
-      setVitals(updated);
+      await refreshVitals();
       closeShelf();
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error(error);
     } finally {
       setSaving(false);
     }
   }
 
-  function handleAddMedication() {
+  async function handleAddMedication() {
+    if (!userId) return;
     const name = medicationName.trim();
     const dose = medicationDose.trim();
     if (!name || !dose) return;
 
-    setTasks((prev) => [
-      {
-        id: `m-${Date.now()}`,
-        name,
-        dose,
-        period: medicationPeriod,
-        taken: false,
-      },
-      ...prev,
-    ]);
-    closeShelf();
+    setSaving(true);
+    try {
+      await addMedication({
+        user_id: userId,
+        active: true,
+        data: {
+          name,
+          dosage: dose,
+          frequency: medicationPeriod,
+          start_date: getTodayDateString(),
+          end_date: null,
+          notes: '',
+        },
+      });
+      await refreshChecklist();
+      closeShelf();
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function formatValue(vital: Vital | null): string {
+  async function toggleTask(task: MedicationChecklistItem) {
+    if (!userId) return;
+    setTogglingMedicationId(task.medication_id);
+    try {
+      await setMedicationTaken(userId, task.medication_id, getTodayDateString(), !task.taken);
+      await refreshChecklist();
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setTogglingMedicationId(null);
+    }
+  }
+
+  function formatVitalValue(vital: Vital | null): string {
     if (!vital) return '--';
     return vital.value >= 1000 ? vital.value.toLocaleString() : String(vital.value);
   }
 
-  function toggleTask(id: string) {
-    setTasks((prev) =>
-      prev.map((task) => (task.id === id ? { ...task, taken: !task.taken } : task))
-    );
+  function formatWeightValue(): string {
+    const value = profile?.data.weight_kg;
+    if (typeof value !== 'number' || Number.isNaN(value)) return '--';
+    return value >= 1000 ? value.toLocaleString() : String(value);
   }
+
   const selectedPeriodTasks = tasks.filter((task) => task.period === selectedPeriod);
   const selectedPeriodDone = selectedPeriodTasks.filter((task) => task.taken).length;
 
@@ -199,29 +227,22 @@ export default function HomeScreen() {
                 Let&apos;s keep your routine on track.
               </Text>
             </View>
-            <Button
-              onPress={toggleColorScheme}
-              size="icon"
-              variant="ghost"
-              className="rounded-full">
+            <Button onPress={toggleColorScheme} size="icon" variant="ghost" className="rounded-full">
               <Icon as={colorScheme === 'dark' ? MoonStarIcon : SunIcon} className="size-5" />
             </Button>
           </View>
 
           <View className="gap-3">
             <View className="flex-row gap-3">
-              <Pressable className="flex-[1.35]" onPress={() => openVitalShelf('weight')}>
-                <View
-                  className={`min-h-52 justify-between rounded-3xl p-5 ${VITAL_CONFIG.weight.cardClassName}`}>
+              <Pressable className="flex-[1.35]">
+                <View className="min-h-52 justify-between rounded-3xl bg-zinc-900 p-5 dark:bg-zinc-800">
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-sm text-white/85">{VITAL_CONFIG.weight.label}</Text>
+                    <Text className="text-sm text-white/85">Current Weight</Text>
                     <Icon as={ScaleIcon} className="size-4 text-white" />
                   </View>
                   <View>
-                    <Text className="text-5xl font-bold text-white">
-                      {formatValue(vitals.weight)}
-                    </Text>
-                    <Text className="text-xs text-white/75">{VITAL_CONFIG.weight.unit}</Text>
+                    <Text className="text-5xl font-bold text-white">{formatWeightValue()}</Text>
+                    <Text className="text-xs text-white/75">kg</Text>
                   </View>
                 </View>
               </Pressable>
@@ -231,13 +252,11 @@ export default function HomeScreen() {
                   <View
                     className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-sm text-fuchsia-100">
-                        {VITAL_CONFIG.calories.label}
-                      </Text>
+                      <Text className="text-sm text-fuchsia-100">{VITAL_CONFIG.calories.label}</Text>
                       <Icon as={FlameIcon} className="size-4 text-white" />
                     </View>
                     <Text className="text-3xl font-bold text-white">
-                      {formatValue(vitals.calories)}
+                      {formatVitalValue(vitals.calories)}
                     </Text>
                   </View>
                 </Pressable>
@@ -249,7 +268,7 @@ export default function HomeScreen() {
                       <Text className="text-sm text-white/90">{VITAL_CONFIG.bpm.label}</Text>
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
                     </View>
-                    <Text className="text-3xl font-bold text-white">{formatValue(vitals.bpm)}</Text>
+                    <Text className="text-3xl font-bold text-white">{formatVitalValue(vitals.bpm)}</Text>
                   </View>
                 </Pressable>
               </View>
@@ -262,7 +281,7 @@ export default function HomeScreen() {
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
                   <View className="flex-row items-end justify-between">
                     <Text className="text-3xl font-bold text-sky-950">
-                      {formatValue(vitals.steps)}
+                      {formatVitalValue(vitals.steps)}
                     </Text>
                     <Text className="text-xs text-sky-950/70">steps</Text>
                   </View>
@@ -281,6 +300,7 @@ export default function HomeScreen() {
                 </View>
               </Pressable>
             </View>
+
             <View className="flex-row gap-2">
               <Button
                 variant="outline"
@@ -311,8 +331,8 @@ export default function HomeScreen() {
                   <View className="size-10 items-center justify-center rounded-xl bg-sky-500/15">
                     <Icon as={CalendarClockIcon} className="size-5 text-sky-500" />
                   </View>
-                  <Text className="mt-3 text-sm font-semibold">Doctor Visits</Text>
-                  <Text className="text-xs text-muted-foreground">Upcoming and past records</Text>
+                  <Text className="mt-3 text-sm font-semibold">Records</Text>
+                  <Text className="text-xs text-muted-foreground">Medical history and timelines</Text>
                 </View>
               </Pressable>
 
@@ -333,12 +353,8 @@ export default function HomeScreen() {
               <Pressable onPress={openMedicationShelf}>
                 <Text className="text-lg font-semibold">Medication Checklist</Text>
               </Pressable>
-              <Button
-                variant="outline"
-                size="icon"
-                className="rounded-full border-0 border-none shadow-none"
-                onPress={openMedicationShelf}>
-                <Icon as={PlusIcon} className="size-6" />
+              <Button variant="outline" size="icon" className="rounded-full" onPress={openMedicationShelf}>
+                <Icon as={PlusIcon} className="size-4" />
               </Button>
             </View>
 
@@ -346,7 +362,6 @@ export default function HomeScreen() {
               <View className="mb-4 flex-row gap-2">
                 {PERIODS.map((entry) => {
                   const isSelected = entry === selectedPeriod;
-                  const isCurrent = entry === currentPeriod;
                   return (
                     <Pressable
                       key={entry}
@@ -363,6 +378,12 @@ export default function HomeScreen() {
                 })}
               </View>
 
+              {checklistError ? (
+                <Text className="mb-2 text-xs text-destructive">
+                  Checklist unavailable: {checklistError}
+                </Text>
+              ) : null}
+
               <View className="mb-2">
                 <Text className="text-xs text-muted-foreground">
                   {selectedPeriodDone}/{selectedPeriodTasks.length} completed in {selectedPeriod}
@@ -370,10 +391,14 @@ export default function HomeScreen() {
               </View>
 
               <View className="gap-2">
+                {selectedPeriodTasks.length === 0 ? (
+                  <Text className="text-sm text-muted-foreground">No medications in this period.</Text>
+                ) : null}
                 {selectedPeriodTasks.map((task) => (
                   <Pressable
-                    key={task.id}
-                    onPress={() => toggleTask(task.id)}
+                    key={task.medication_id}
+                    onPress={() => toggleTask(task)}
+                    disabled={togglingMedicationId === task.medication_id || Boolean(checklistError)}
                     className={`rounded-xl border px-3 py-2.5 ${
                       task.taken
                         ? 'border-emerald-400/40 bg-emerald-500/10'
@@ -389,9 +414,7 @@ export default function HomeScreen() {
                         className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
                           task.taken ? 'bg-emerald-500/20' : 'bg-zinc-500/15 dark:bg-zinc-400/15'
                         }`}>
-                        {task.taken ? (
-                          <Icon as={CheckIcon} className="size-3.5 text-emerald-500" />
-                        ) : null}
+                        {task.taken ? <Icon as={CheckIcon} className="size-3.5 text-emerald-500" /> : null}
                         <Text
                           className={`text-xs font-medium ${
                             task.taken
@@ -410,11 +433,7 @@ export default function HomeScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      <Modal
-        visible={activeShelf !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={closeShelf}>
+      <Modal visible={activeShelf !== null} transparent animationType="slide" onRequestClose={closeShelf}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end">
@@ -493,10 +512,8 @@ export default function HomeScreen() {
                 </View>
                 <Button
                   onPress={handleAddMedication}
-                  disabled={!medicationName.trim() || !medicationDose.trim()}>
-                  <View className="flex-row items-center gap-2">
-                    <Text>Add medication</Text>
-                  </View>
+                  disabled={saving || !medicationName.trim() || !medicationDose.trim()}>
+                  <Text>{saving ? 'Saving...' : 'Add medication'}</Text>
                 </Button>
               </View>
             ) : null}
