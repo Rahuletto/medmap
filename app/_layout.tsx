@@ -60,7 +60,7 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
         return await getToken({ template: 'supabase' });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (message.includes("No JWT template exists with the name supabase")) {
+        if (message.includes('No JWT template exists with name')) {
           return getToken();
         }
         throw error;
@@ -131,7 +131,10 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
 
       <Stack.Protected guard={isSignedIn && needsOnboarding === false}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="profile" options={{ title: '', headerShadowVisible: false }} />
+        <Stack.Screen
+          name="profile"
+          options={{ title: '', headerShadowVisible: false, headerBackTitle: '' }}
+        />
       </Stack.Protected>
 
       {/* Screens outside the guards are accessible to everyone (e.g. not found) */}

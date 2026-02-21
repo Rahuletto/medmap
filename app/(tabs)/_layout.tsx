@@ -1,37 +1,26 @@
-import { LiquidTabBar } from '@/components/liquid-tab-bar';
-import { Tabs } from 'expo-router';
-import { ClipboardListIcon, HomeIcon } from 'lucide-react-native';
-import { useColorScheme } from 'nativewind';
+import { useUser } from '@clerk/clerk-expo';
+import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 
 export default function TabLayout() {
-  const { colorScheme } = useColorScheme();
-  const isDark = colorScheme === 'dark';
+  const { user } = useUser();
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarHideOnKeyboard: true,
-        tabBarStyle: { position: 'absolute', backgroundColor: 'transparent', borderTopWidth: 0, elevation: 0 },
-        tabBarActiveTintColor: '#FF4F4F',
-        tabBarInactiveTintColor: isDark ? '#a3a3a3' : '#737373',
-      }}
-      tabBar={(props) => <LiquidTabBar {...props} />}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, size }) => <HomeIcon color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="records"
-        options={{
-          title: 'Records',
-          tabBarIcon: ({ color, size }) => <ClipboardListIcon color={color} size={size} />,
-        }}
-      />
-    </Tabs>
+    <NativeTabs minimizeBehavior="onScrollDown" iconColor={'#FF4F4F'}>
+      <NativeTabs.Trigger name="index">
+        <Icon sf={{ default: 'house', selected: 'house.fill' }} />
+        <Label>Home</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="records">
+        <Icon sf={{ default: 'list.clipboard', selected: 'list.clipboard.fill' }} />
+        <Label>Records</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="profile">
+        <Icon
+          // src={user?.imageUrl ? { uri: user.imageUrl } : { uri: '' }}
+          sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }}
+        />
+        <Label>Profile</Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }

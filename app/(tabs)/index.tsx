@@ -20,14 +20,7 @@ import {
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const VITAL_CONFIG = {
@@ -142,7 +135,9 @@ export default function HomeScreen() {
   }
 
   function toggleTask(id: string) {
-    setTasks((prev) => prev.map((task) => (task.id === id ? { ...task, taken: !task.taken } : task)));
+    setTasks((prev) =>
+      prev.map((task) => (task.id === id ? { ...task, taken: !task.taken } : task))
+    );
   }
   const selectedPeriodTasks = tasks.filter((task) => task.period === selectedPeriod);
   const selectedPeriodDone = selectedPeriodTasks.filter((task) => task.taken).length;
@@ -153,14 +148,19 @@ export default function HomeScreen() {
         <ScrollView
           className="flex-1"
           contentContainerClassName="gap-5 px-4 pb-32 pt-6"
-          showsVerticalScrollIndicator={false}
-        >
+          showsVerticalScrollIndicator={false}>
           <View className="flex-row items-center justify-between">
             <View className="gap-1">
               <Text className="text-3xl font-bold">Hello, {user?.firstName ?? 'there'}</Text>
-              <Text className="text-sm text-muted-foreground">Let&apos;s keep your routine on track.</Text>
+              <Text className="text-sm text-muted-foreground">
+                Let&apos;s keep your routine on track.
+              </Text>
             </View>
-            <Button onPress={toggleColorScheme} size="icon" variant="ghost" className="rounded-full">
+            <Button
+              onPress={toggleColorScheme}
+              size="icon"
+              variant="ghost"
+              className="rounded-full">
               <Icon as={colorScheme === 'dark' ? MoonStarIcon : SunIcon} className="size-5" />
             </Button>
           </View>
@@ -169,14 +169,15 @@ export default function HomeScreen() {
             <View className="flex-row gap-3">
               <Pressable className="flex-[1.35]" onPress={() => setActiveModal('weight')}>
                 <View
-                  className={`min-h-52 justify-between rounded-3xl p-5 ${VITAL_CONFIG.weight.cardClassName}`}
-                >
+                  className={`min-h-52 justify-between rounded-3xl p-5 ${VITAL_CONFIG.weight.cardClassName}`}>
                   <View className="flex-row items-center justify-between">
                     <Text className="text-sm text-white/85">{VITAL_CONFIG.weight.label}</Text>
                     <Icon as={ScaleIcon} className="size-4 text-white" />
                   </View>
                   <View>
-                    <Text className="text-5xl font-bold text-white">{formatValue(vitals.weight)}</Text>
+                    <Text className="text-5xl font-bold text-white">
+                      {formatValue(vitals.weight)}
+                    </Text>
                     <Text className="text-xs text-white/75">{VITAL_CONFIG.weight.unit}</Text>
                   </View>
                 </View>
@@ -184,17 +185,23 @@ export default function HomeScreen() {
 
               <View className="flex-1 gap-3">
                 <Pressable onPress={() => setActiveModal('calories')}>
-                  <View className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
+                  <View
+                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-sm text-fuchsia-100">{VITAL_CONFIG.calories.label}</Text>
+                      <Text className="text-sm text-fuchsia-100">
+                        {VITAL_CONFIG.calories.label}
+                      </Text>
                       <Icon as={FlameIcon} className="size-4 text-white" />
                     </View>
-                    <Text className="text-3xl font-bold text-white">{formatValue(vitals.calories)}</Text>
+                    <Text className="text-3xl font-bold text-white">
+                      {formatValue(vitals.calories)}
+                    </Text>
                   </View>
                 </Pressable>
 
                 <Pressable onPress={() => setActiveModal('bpm')}>
-                  <View className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.bpm.cardClassName}`}>
+                  <View
+                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.bpm.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
                       <Text className="text-sm text-white/90">{VITAL_CONFIG.bpm.label}</Text>
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
@@ -207,10 +214,13 @@ export default function HomeScreen() {
 
             <View className="flex-row gap-3">
               <Pressable className="flex-1" onPress={() => setActiveModal('steps')}>
-                <View className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}>
+                <View
+                  className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}>
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
                   <View className="flex-row items-end justify-between">
-                    <Text className="text-3xl font-bold text-sky-950">{formatValue(vitals.steps)}</Text>
+                    <Text className="text-3xl font-bold text-sky-950">
+                      {formatValue(vitals.steps)}
+                    </Text>
                     <Text className="text-xs text-sky-950/70">steps</Text>
                   </View>
                 </View>
@@ -258,7 +268,6 @@ export default function HomeScreen() {
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
               <Text className="text-lg font-semibold">Medication Checklist</Text>
-              <Text className="text-xs text-muted-foreground">Now: {currentPeriod}</Text>
             </View>
 
             <View className="rounded-3xl border border-border bg-card p-4">
@@ -272,16 +281,11 @@ export default function HomeScreen() {
                       onPress={() => setSelectedPeriod(entry)}
                       className={`rounded-full border px-4 py-2 ${
                         isSelected ? 'border-foreground bg-foreground' : 'border-border bg-muted'
-                      }`}
-                    >
-                      <Text className={`text-xs font-semibold ${isSelected ? 'text-background' : 'text-foreground'}`}>
+                      }`}>
+                      <Text
+                        className={`text-xs font-semibold ${isSelected ? 'text-background' : 'text-foreground'}`}>
                         {entry}
                       </Text>
-                      {isCurrent ? (
-                        <Text className={`text-[10px] ${isSelected ? 'text-background/80' : 'text-muted-foreground'}`}>
-                          Current
-                        </Text>
-                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -299,9 +303,10 @@ export default function HomeScreen() {
                     key={task.id}
                     onPress={() => toggleTask(task.id)}
                     className={`rounded-xl border px-3 py-2.5 ${
-                      task.taken ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-border bg-background'
-                    }`}
-                  >
+                      task.taken
+                        ? 'border-emerald-400/40 bg-emerald-500/10'
+                        : 'border-border bg-background'
+                    }`}>
                     <View className="flex-row items-center justify-between gap-3">
                       <View className="flex-1">
                         <Text className="text-sm font-semibold">{task.name}</Text>
@@ -311,14 +316,16 @@ export default function HomeScreen() {
                       <View
                         className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
                           task.taken ? 'bg-emerald-500/20' : 'bg-zinc-500/15 dark:bg-zinc-400/15'
-                        }`}
-                      >
-                        {task.taken ? <Icon as={CheckIcon} className="size-3.5 text-emerald-500" /> : null}
+                        }`}>
+                        {task.taken ? (
+                          <Icon as={CheckIcon} className="size-3.5 text-emerald-500" />
+                        ) : null}
                         <Text
                           className={`text-xs font-medium ${
-                            task.taken ? 'text-emerald-600 dark:text-emerald-300' : 'text-muted-foreground'
-                          }`}
-                        >
+                            task.taken
+                              ? 'text-emerald-600 dark:text-emerald-300'
+                              : 'text-muted-foreground'
+                          }`}>
                           {task.taken ? 'Taken' : 'Pending'}
                         </Text>
                       </View>
@@ -335,12 +342,10 @@ export default function HomeScreen() {
         visible={activeModal !== null}
         transparent
         animationType="slide"
-        onRequestClose={() => setActiveModal(null)}
-      >
+        onRequestClose={() => setActiveModal(null)}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          className="flex-1 justify-end"
-        >
+          className="flex-1 justify-end">
           <Pressable
             className="flex-1"
             onPress={() => {
@@ -360,8 +365,7 @@ export default function HomeScreen() {
                 onPress={() => {
                   setActiveModal(null);
                   setInputValue('');
-                }}
-              >
+                }}>
                 <Icon as={XIcon} className="size-5" />
               </Button>
             </View>

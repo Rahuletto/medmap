@@ -53,7 +53,7 @@ export default function ProfileScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-5 px-4 pb-10 pt-6"
+        contentContainerClassName="gap-5 px-4 pb-32 pt-6"
         showsVerticalScrollIndicator={false}
       >
         <View className="items-center gap-3">
