@@ -1,9 +1,11 @@
+import { APP_FONTS } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import * as LabelPrimitive from '@rn-primitives/label';
 import { Platform } from 'react-native';
 
 function Label({
   className,
+  style,
   onPress,
   onLongPress,
   onPressIn,
@@ -31,6 +33,7 @@ function Label({
           Platform.select({ web: 'leading-none' }),
           className
         )}
+        style={[{ fontFamily: APP_FONTS.regular }, style]}
         {...props}
       />
     </LabelPrimitive.Root>

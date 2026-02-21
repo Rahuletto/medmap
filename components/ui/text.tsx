@@ -1,3 +1,4 @@
+import { getFontFamilyForText } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import * as Slot from '@rn-primitives/slot';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -68,17 +69,30 @@ function Text({
   className,
   asChild = false,
   variant = 'default',
+  style,
   ...props
 }: React.ComponentProps<typeof RNText> &
   TextVariantProps &
   React.RefAttributes<RNText> & {
     asChild?: boolean;
-  }) {
+}) {
   const textClass = React.useContext(TextClassContext);
   const Component = asChild ? Slot.Text : RNText;
+  const combinedClassName = cn(textVariants({ variant }), textClass, className);
+  const resolvedFontFamily = getFontFamilyForText({
+    className: combinedClassName,
+    variant: variant ?? undefined,
+  });
+
   return (
     <Component
-      className={cn(textVariants({ variant }), textClass, className)}
+      className={combinedClassName}
+      style={[
+        {
+          fontFamily: resolvedFontFamily ?? undefined,
+        },
+        style,
+      ]}
       role={variant ? ROLE[variant] : undefined}
       aria-level={variant ? ARIA_LEVEL[variant] : undefined}
       {...props}

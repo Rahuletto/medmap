@@ -1,9 +1,11 @@
+import { APP_FONTS } from '@/lib/fonts';
 import { cn } from '@/lib/utils';
 import { Platform, TextInput, type TextInputProps } from 'react-native';
 
 function Input({
   className,
   placeholderClassName,
+  style,
   ...props
 }: TextInputProps & React.RefAttributes<TextInput>) {
   return (
@@ -25,6 +27,7 @@ function Input({
         }),
         className
       )}
+      style={[{ fontFamily: APP_FONTS.regular }, style]}
       {...props}
     />
   );

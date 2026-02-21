@@ -1,3 +1,4 @@
+import { AuthHeroCard } from '@/components/auth-hero-card';
 import { SignInForm } from '@/components/sign-in-form';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
@@ -5,10 +6,14 @@ import { ScrollView, View } from 'react-native';
 export default function SignInScreen() {
   return (
     <ScrollView
+      className="bg-background"
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName="sm:flex-1 items-center justify-center p-4 py-8 sm:py-4 sm:p-6 mt-safe"
+      contentContainerClassName="min-h-full p-4 pt-safe pb-8"
       keyboardDismissMode="interactive">
-      <View className="w-full max-w-sm">
+      <View className="w-full">
+        <AuthHeroCard />
+      </View>
+      <View className="mt-5 max-w-sm px-2">
         <SignInForm />
       </View>
     </ScrollView>
