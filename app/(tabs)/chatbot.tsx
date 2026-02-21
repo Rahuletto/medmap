@@ -14,6 +14,8 @@ type ChatMessage = {
 
 export default function ChatbotScreen() {
   const insets = useSafeAreaInsets();
+  const composerBottomPadding = insets.bottom + (Platform.OS === 'android' ? 88 : 50);
+  const messagesBottomInset = Platform.OS === 'android' ? 56 : 32;
   const streamTimer = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const [messages, setMessages] = React.useState<ChatMessage[]>([
     {
@@ -83,8 +85,8 @@ export default function ChatbotScreen() {
           <ScrollView
             className="mt-4 flex-1"
             contentContainerClassName="gap-2 pb-6"
-            contentInset={{ bottom: 32 }}
-            scrollIndicatorInsets={{ bottom: 32 }}>
+            contentInset={{ bottom: messagesBottomInset }}
+            scrollIndicatorInsets={{ bottom: messagesBottomInset }}>
             {messages.map((message) => (
               <View
                 key={message.id}
@@ -100,7 +102,7 @@ export default function ChatbotScreen() {
             ))}
           </ScrollView>
 
-          <View style={{ paddingBottom: insets.bottom + 50 }}>
+          <View style={{ paddingBottom: composerBottomPadding }}>
             <View className="mb-4 flex-row items-center rounded-[30px] border border-border/70 bg-card p-1">
               <TextInput
                 className="flex-1 px-3 text-foreground"
