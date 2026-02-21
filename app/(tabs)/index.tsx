@@ -3,6 +3,7 @@ import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useEmergencyData } from '@/lib/emergency-data-context';
+import { APP_FONTS } from '@/lib/fonts';
 import { addMedication, getMedicationChecklist, setMedicationTaken } from '@/lib/medical-records';
 import type {
   MedicationChecklistItem,
@@ -230,7 +231,9 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}>
           <View className="flex-row items-center justify-between">
             <View className="gap-1">
-              <Text className="text-3xl font-bold">Hello, {user?.firstName ?? 'there'}</Text>
+              <Text className="text-3xl font-bold" style={{ fontFamily: APP_FONTS.semibold }}>
+                Hello, {user?.firstName ?? 'there'}
+              </Text>
               <Text className="text-sm text-muted-foreground">
                 Let&apos;s keep your routine on track.
               </Text>
@@ -249,11 +252,19 @@ export default function HomeScreen() {
               <Pressable className="flex-[1.35]">
                 <View className="min-h-52 justify-between rounded-3xl bg-zinc-900 p-5 dark:bg-zinc-800">
                   <View className="flex-row items-center justify-between">
-                    <Text className="text-sm text-white/85">Current Weight</Text>
+                    <Text
+                      className="text-sm text-white/85"
+                      style={{ fontFamily: APP_FONTS.regular }}>
+                      Current Weight
+                    </Text>
                     <Icon as={ScaleIcon} className="size-4 text-white" />
                   </View>
                   <View>
-                    <Text className="text-5xl font-bold text-white">{formatWeightValue()}</Text>
+                    <Text
+                      className="text-5xl font-bold text-white"
+                      style={{ fontFamily: APP_FONTS.semibold }}>
+                      {formatWeightValue()}
+                    </Text>
                     <Text className="text-xs text-white/75">kg</Text>
                   </View>
                 </View>
@@ -269,7 +280,9 @@ export default function HomeScreen() {
                       </Text>
                       <Icon as={FlameIcon} className="size-4 text-white" />
                     </View>
-                    <Text className="text-3xl font-bold text-white">
+                    <Text
+                      className="text-3xl font-bold text-white"
+                      style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.calories)}
                     </Text>
                   </View>
@@ -282,7 +295,9 @@ export default function HomeScreen() {
                       <Text className="text-sm text-white/90">{VITAL_CONFIG.bpm.label}</Text>
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
                     </View>
-                    <Text className="text-3xl font-bold text-white">
+                    <Text
+                      className="text-3xl font-bold text-white"
+                      style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.bpm)}
                     </Text>
                   </View>
@@ -296,7 +311,9 @@ export default function HomeScreen() {
                   className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}>
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
                   <View className="flex-row items-end justify-between">
-                    <Text className="text-3xl font-bold text-sky-950">
+                    <Text
+                      className="text-3xl font-bold text-sky-950"
+                      style={{ fontFamily: APP_FONTS.semibold }}>
                       {formatVitalValue(vitals.steps)}
                     </Text>
                     <Text className="text-xs text-sky-950/70">steps</Text>

@@ -1,23 +1,28 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { NativeTabs, Icon, Label, VectorIcon } from 'expo-router/unstable-native-tabs';
+import { useColorScheme } from 'nativewind';
 import { Platform } from 'react-native';
 
 export default function TabLayout() {
   const isAndroid = Platform.OS === 'android';
+  const { colorScheme } = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const androidBarBackground = isDark ? '#171717' : '#FFFFFF';
+  const androidDefaultItemColor = isDark ? '#D1D5DB' : '#4B5563';
 
   return (
     <NativeTabs
       minimizeBehavior="onScrollDown"
-      backgroundColor={isAndroid ? '#FFFFFF' : undefined}
+      backgroundColor={isAndroid ? androidBarBackground : undefined}
       indicatorColor={isAndroid ? '#FF4F4F' : undefined}
       iconColor={
         isAndroid
-          ? { default: '#4B5563', selected: '#FFFFFF' }
+          ? { default: androidDefaultItemColor, selected: '#FFFFFF' }
           : { default: '#111111', selected: '#FF4F4F' }
       }
       labelStyle={{
         default: {
-          color: isAndroid ? '#4B5563' : '#111111',
+          color: isAndroid ? androidDefaultItemColor : '#111111',
           fontSize: isAndroid ? 12 : 10,
           fontWeight: '500',
         },
