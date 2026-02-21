@@ -58,6 +58,12 @@ export function SignUpForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="gap-6">
+          <SocialConnections />
+          <View className="flex-row items-center">
+            <Separator className="flex-1" />
+            <Text className="px-4 text-sm text-muted-foreground">or</Text>
+            <Separator className="flex-1" />
+          </View>
           <View className="gap-6">
             <View className="gap-1.5">
               <Label htmlFor="email">Email</Label>
@@ -102,12 +108,6 @@ export function SignUpForm() {
               Sign in
             </Link>
           </Text>
-          <View className="flex-row items-center">
-            <Separator className="flex-1" />
-            <Text className="px-4 text-sm text-muted-foreground">or</Text>
-            <Separator className="flex-1" />
-          </View>
-          <SocialConnections />
         </CardContent>
       </Card>
     </View>

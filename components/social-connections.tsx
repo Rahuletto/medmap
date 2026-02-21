@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
-import { Image, Platform, View, type ImageSourcePropType } from 'react-native';
+import { Image, Platform, Text, View, type ImageSourcePropType } from 'react-native';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -16,24 +16,22 @@ type SocialConnectionStrategy = Extract<
 >;
 
 const SOCIAL_CONNECTION_STRATEGIES: {
+  title: string;
   type: SocialConnectionStrategy;
   source: ImageSourcePropType;
   useTint?: boolean;
 }[] = [
   {
+    title: 'Apple',
     type: 'oauth_apple',
     source: { uri: 'https://img.clerk.com/static/apple.png?width=160' },
     useTint: true,
   },
   {
+    title: 'Google',
     type: 'oauth_google',
     source: { uri: 'https://img.clerk.com/static/google.png?width=160' },
     useTint: false,
-  },
-  {
-    type: 'oauth_github',
-    source: { uri: 'https://img.clerk.com/static/github.png?width=160' },
-    useTint: true,
   },
 ];
 
@@ -73,14 +71,14 @@ export function SocialConnections() {
   }
 
   return (
-    <View className="gap-2 sm:flex-row sm:gap-3">
+    <View className="flex-row gap-2 sm:gap-3">
       {SOCIAL_CONNECTION_STRATEGIES.map((strategy) => {
         return (
           <Button
             key={strategy.type}
             variant="outline"
             size="sm"
-            className="sm:flex-1"
+            className="flex-1 gap-3"
             onPress={onSocialLoginPress(strategy.type)}>
             <Image
               className={cn('size-4', strategy.useTint && Platform.select({ web: 'dark:invert' }))}
@@ -89,6 +87,7 @@ export function SocialConnections() {
               })}
               source={strategy.source}
             />
+            <Text>{strategy.title}</Text>
           </Button>
         );
       })}
