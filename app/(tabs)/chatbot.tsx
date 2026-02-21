@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { SendIcon } from 'lucide-react-native';
+import { ArrowUp, Square } from 'lucide-react-native';
 import * as React from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,11 +74,11 @@ export default function ChatbotScreen() {
         className="flex-1"
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={8}>
-        <View className="flex-1 px-4 pt-6">
-          <Text className="text-2xl font-bold">Health Chatbot</Text>
-          <Text className="mt-1 text-sm text-muted-foreground">
+        <View className="flex-1 px-4">
+          {/*<Text className="text-2xl font-bold">Health Chatbot</Text>*/}
+          {/*<Text className="mt-1 text-sm text-muted-foreground">
             Quick health notes and reminders.
-          </Text>
+          </Text>*/}
 
           <ScrollView
             className="mt-4 flex-1"
@@ -100,25 +100,25 @@ export default function ChatbotScreen() {
             ))}
           </ScrollView>
 
-          <View style={{ paddingBottom: insets.bottom + 56 }}>
-            <View className="flex-row items-center gap-3 rounded-3xl border border-border/60 bg-card px-3 py-2 shadow-sm shadow-black/10">
+          <View style={{ paddingBottom: insets.bottom + 50 }}>
+            <View className="mb-4 flex-row items-center rounded-[30px] border border-border/70 bg-card p-1">
               <TextInput
-              className="h-12 flex-1 px-2 text-base text-foreground"
-              value={value}
-              onChangeText={setValue}
-              placeholder="Message your health assistant..."
-              placeholderTextColor="#A1A1AA"
-              onSubmitEditing={sendMessage}
-              returnKeyType="send"
-              editable={!isStreaming}
+                className="flex-1 px-3 text-foreground"
+                value={value}
+                onChangeText={setValue}
+                placeholder="Message"
+                placeholderTextColor="#9CA3AF"
+                onSubmitEditing={sendMessage}
+                returnKeyType="send"
+                editable={!isStreaming}
               />
+
               <Button
-                size="icon"
-                className={`rounded-2xl ${isStreaming ? 'bg-zinc-400' : 'bg-signature'}`}
+                className={`h-10 w-10 rounded-full ${isStreaming ? 'bg-zinc-400' : 'bg-signature'}`}
                 onPress={sendMessage}
                 disabled={isStreaming}
-                accessibilityLabel="Send message">
-                <Icon as={SendIcon} className="size-4 text-white" />
+                accessibilityLabel={isStreaming ? 'Stop streaming' : 'Send message'}>
+                <Icon as={ArrowUp} className="size-6 text-background" />
               </Button>
             </View>
           </View>

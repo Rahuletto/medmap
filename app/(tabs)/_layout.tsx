@@ -2,7 +2,7 @@ import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 
 export default function TabLayout() {
   return (
-    <NativeTabs minimizeBehavior="onScrollUp" iconColor={'#FF4F4F'}>
+    <NativeTabs minimizeBehavior="onScrollDown" iconColor={'#FF4F4F'}>
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <Label>Home</Label>

@@ -338,7 +338,7 @@ export default function HomeScreen() {
                 size="icon"
                 className="rounded-full border-0 border-none shadow-none"
                 onPress={openMedicationShelf}>
-                <Icon as={PlusIcon} className="size-8" />
+                <Icon as={PlusIcon} className="size-6" />
               </Button>
             </View>
 

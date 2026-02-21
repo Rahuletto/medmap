@@ -85,6 +85,35 @@ export interface Medication {
 
 export type MedicationInsert = Omit<Medication, 'id' | 'created_at' | 'updated_at'>;
 
+export interface MedicationAdherence {
+  id: string;
+  user_id: string;
+  medication_id: string;
+  taken_on: string;
+  taken: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type MedicationChecklistPeriod = 'Morning' | 'Evening' | 'Night';
+
+export interface MedicationChecklistItem {
+  medication_id: string;
+  name: string;
+  dose: string;
+  period: MedicationChecklistPeriod;
+  taken: boolean;
+}
+
+export interface RecordsSearchItem {
+  id: string;
+  type: 'doctor_visit' | 'medication' | 'vital' | 'medical_history';
+  title: string;
+  subtitle: string;
+  keywords: string[];
+  sort_date: string;
+}
+
 // ── Vitals ──
 
 export type VitalType = 'weight' | 'calories' | 'steps' | 'bpm';
