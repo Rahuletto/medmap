@@ -13,6 +13,7 @@ import {
   FootprintsIcon,
   HeartPulseIcon,
   MoonStarIcon,
+  PillIcon,
   PlusIcon,
   ScaleIcon,
   SunIcon,
@@ -43,7 +44,7 @@ const VITAL_CONFIG = {
     unit: 'kcal',
     icon: FlameIcon,
     placeholder: '2000',
-    cardClassName: 'bg-fuchsia-600',
+    cardClassName: 'bg-signature',
   },
   steps: {
     label: 'Steps',
@@ -91,8 +92,13 @@ export default function HomeScreen() {
     calories: null,
     steps: null,
   });
-  const [activeModal, setActiveModal] = React.useState<VitalType | null>(null);
+  const [activeShelf, setActiveShelf] = React.useState<'vital' | 'medication' | null>(null);
+  const [activeVitalType, setActiveVitalType] = React.useState<VitalType>('bpm');
   const [inputValue, setInputValue] = React.useState('');
+  const [medicationName, setMedicationName] = React.useState('');
+  const [medicationDose, setMedicationDose] = React.useState('');
+  const [medicationPeriod, setMedicationPeriod] =
+    React.useState<MedicationPeriod>(getCurrentPeriod());
   const [saving, setSaving] = React.useState(false);
   const [currentPeriod, setCurrentPeriod] = React.useState<MedicationPeriod>(getCurrentPeriod());
   const [selectedPeriod, setSelectedPeriod] = React.useState<MedicationPeriod>(getCurrentPeriod());
@@ -113,20 +119,57 @@ export default function HomeScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  async function handleSave() {
-    if (!userId || !activeModal || !inputValue.trim()) return;
+  function openVitalShelf(type: VitalType) {
+    setActiveVitalType(type);
+    setInputValue('');
+    setActiveShelf('vital');
+  }
+
+  function openMedicationShelf() {
+    setMedicationName('');
+    setMedicationDose('');
+    setMedicationPeriod(selectedPeriod);
+    setActiveShelf('medication');
+  }
+
+  function closeShelf() {
+    setActiveShelf(null);
+    setInputValue('');
+    setMedicationName('');
+    setMedicationDose('');
+  }
+
+  async function handleSaveVital() {
+    if (!userId || !inputValue.trim()) return;
     setSaving(true);
     try {
-      await addVital({ user_id: userId, type: activeModal, value: parseFloat(inputValue) });
+      await addVital({ user_id: userId, type: activeVitalType, value: parseFloat(inputValue) });
       const updated = await getLatestVitals(userId);
       setVitals(updated);
-      setActiveModal(null);
-      setInputValue('');
+      closeShelf();
     } catch (e) {
       console.error(e);
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleAddMedication() {
+    const name = medicationName.trim();
+    const dose = medicationDose.trim();
+    if (!name || !dose) return;
+
+    setTasks((prev) => [
+      {
+        id: `m-${Date.now()}`,
+        name,
+        dose,
+        period: medicationPeriod,
+        taken: false,
+      },
+      ...prev,
+    ]);
+    closeShelf();
   }
 
   function formatValue(vital: Vital | null): string {
@@ -167,7 +210,7 @@ export default function HomeScreen() {
 
           <View className="gap-3">
             <View className="flex-row gap-3">
-              <Pressable className="flex-[1.35]" onPress={() => setActiveModal('weight')}>
+              <Pressable className="flex-[1.35]" onPress={() => openVitalShelf('weight')}>
                 <View
                   className={`min-h-52 justify-between rounded-3xl p-5 ${VITAL_CONFIG.weight.cardClassName}`}>
                   <View className="flex-row items-center justify-between">
@@ -184,7 +227,7 @@ export default function HomeScreen() {
               </Pressable>
 
               <View className="flex-1 gap-3">
-                <Pressable onPress={() => setActiveModal('calories')}>
+                <Pressable onPress={() => openVitalShelf('calories')}>
                   <View
                     className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
@@ -199,7 +242,7 @@ export default function HomeScreen() {
                   </View>
                 </Pressable>
 
-                <Pressable onPress={() => setActiveModal('bpm')}>
+                <Pressable onPress={() => openVitalShelf('bpm')}>
                   <View
                     className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.bpm.cardClassName}`}>
                     <View className="flex-row items-center justify-between">
@@ -213,7 +256,7 @@ export default function HomeScreen() {
             </View>
 
             <View className="flex-row gap-3">
-              <Pressable className="flex-1" onPress={() => setActiveModal('steps')}>
+              <Pressable className="flex-1" onPress={() => openVitalShelf('steps')}>
                 <View
                   className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}>
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
@@ -226,7 +269,7 @@ export default function HomeScreen() {
                 </View>
               </Pressable>
 
-              <Pressable className="flex-1" onPress={() => setActiveModal('bpm')}>
+              <Pressable className="flex-1" onPress={() => openVitalShelf('bpm')}>
                 <View className="min-h-28 justify-between rounded-3xl border border-border bg-card p-4">
                   <View className="size-10 items-center justify-center rounded-xl bg-emerald-500/15">
                     <Icon as={PlusIcon} className="size-5 text-emerald-500" />
@@ -237,6 +280,26 @@ export default function HomeScreen() {
                   </View>
                 </View>
               </Pressable>
+            </View>
+            <View className="flex-row gap-2">
+              <Button
+                variant="outline"
+                className="flex-1 rounded-full"
+                onPress={() => openVitalShelf('calories')}>
+                <Text>Add calorie</Text>
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1 rounded-full"
+                onPress={() => openVitalShelf('bpm')}>
+                <Text>Add heart rate</Text>
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1 rounded-full"
+                onPress={() => openVitalShelf('steps')}>
+                <Text>Add steps</Text>
+              </Button>
             </View>
           </View>
 
@@ -253,7 +316,7 @@ export default function HomeScreen() {
                 </View>
               </Pressable>
 
-              <Pressable className="flex-1" onPress={() => setActiveModal('bpm')}>
+              <Pressable className="flex-1" onPress={() => openVitalShelf('bpm')}>
                 <View className="rounded-2xl border border-border bg-card p-4">
                   <View className="size-10 items-center justify-center rounded-xl bg-emerald-500/15">
                     <Icon as={PlusIcon} className="size-5 text-emerald-500" />
@@ -267,7 +330,16 @@ export default function HomeScreen() {
 
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
-              <Text className="text-lg font-semibold">Medication Checklist</Text>
+              <Pressable onPress={openMedicationShelf}>
+                <Text className="text-lg font-semibold">Medication Checklist</Text>
+              </Pressable>
+              <Button
+                variant="outline"
+                size="icon"
+                className="rounded-full border-0 border-none shadow-none"
+                onPress={openMedicationShelf}>
+                <Icon as={PlusIcon} className="size-8" />
+              </Button>
             </View>
 
             <View className="rounded-3xl border border-border bg-card p-4">
@@ -339,51 +411,95 @@ export default function HomeScreen() {
       </SafeAreaView>
 
       <Modal
-        visible={activeModal !== null}
+        visible={activeShelf !== null}
         transparent
         animationType="slide"
-        onRequestClose={() => setActiveModal(null)}>
+        onRequestClose={closeShelf}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end">
-          <Pressable
-            className="flex-1"
-            onPress={() => {
-              setActiveModal(null);
-              setInputValue('');
-            }}
-          />
+          <Pressable className="flex-1" onPress={closeShelf} />
           <View className="rounded-t-3xl border-t border-border bg-background px-5 pb-10 pt-6">
             <View className="mb-6 flex-row items-center justify-between">
               <Text className="text-lg font-semibold">
-                Record {activeModal ? VITAL_CONFIG[activeModal].label : ''}
+                {activeShelf === 'vital'
+                  ? `Record ${VITAL_CONFIG[activeVitalType].label}`
+                  : 'Add Medication'}
               </Text>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="rounded-full"
-                onPress={() => {
-                  setActiveModal(null);
-                  setInputValue('');
-                }}>
+              <Button variant="ghost" size="icon" className="rounded-full" onPress={closeShelf}>
                 <Icon as={XIcon} className="size-5" />
               </Button>
             </View>
-            <View className="mb-5 gap-2">
-              <Text className="text-sm text-muted-foreground">
-                Value ({activeModal ? VITAL_CONFIG[activeModal].unit : ''})
-              </Text>
-              <Input
-                value={inputValue}
-                onChangeText={setInputValue}
-                placeholder={activeModal ? VITAL_CONFIG[activeModal].placeholder : ''}
-                keyboardType="numeric"
-                autoFocus
-              />
-            </View>
-            <Button onPress={handleSave} disabled={saving || !inputValue.trim()}>
-              <Text>{saving ? 'Saving...' : 'Save'}</Text>
-            </Button>
+            {activeShelf === 'vital' ? (
+              <>
+                <View className="mb-5 gap-2">
+                  <Text className="text-sm text-muted-foreground">
+                    Value ({VITAL_CONFIG[activeVitalType].unit})
+                  </Text>
+                  <Input
+                    value={inputValue}
+                    onChangeText={setInputValue}
+                    placeholder={VITAL_CONFIG[activeVitalType].placeholder}
+                    keyboardType="numeric"
+                    autoFocus
+                  />
+                </View>
+                <Button onPress={handleSaveVital} disabled={saving || !inputValue.trim()}>
+                  <Text>{saving ? 'Saving...' : 'Save'}</Text>
+                </Button>
+              </>
+            ) : null}
+
+            {activeShelf === 'medication' ? (
+              <View className="gap-4">
+                <View className="gap-2">
+                  <Text className="text-sm text-muted-foreground">Medication name</Text>
+                  <Input
+                    value={medicationName}
+                    onChangeText={setMedicationName}
+                    placeholder="Metformin"
+                    autoFocus
+                  />
+                </View>
+                <View className="gap-2">
+                  <Text className="text-sm text-muted-foreground">Dose</Text>
+                  <Input
+                    value={medicationDose}
+                    onChangeText={setMedicationDose}
+                    placeholder="500 mg"
+                  />
+                </View>
+                <View className="gap-2">
+                  <Text className="text-sm text-muted-foreground">Period</Text>
+                  <View className="flex-row gap-2">
+                    {PERIODS.map((entry) => (
+                      <Pressable
+                        key={`shelf-${entry}`}
+                        onPress={() => setMedicationPeriod(entry)}
+                        className={`rounded-full border px-4 py-2 ${
+                          medicationPeriod === entry
+                            ? 'border-foreground bg-foreground'
+                            : 'border-border bg-muted'
+                        }`}>
+                        <Text
+                          className={`text-xs font-semibold ${
+                            medicationPeriod === entry ? 'text-background' : 'text-foreground'
+                          }`}>
+                          {entry}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+                <Button
+                  onPress={handleAddMedication}
+                  disabled={!medicationName.trim() || !medicationDose.trim()}>
+                  <View className="flex-row items-center gap-2">
+                    <Text>Add medication</Text>
+                  </View>
+                </Button>
+              </View>
+            ) : null}
           </View>
         </KeyboardAvoidingView>
       </Modal>

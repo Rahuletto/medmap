@@ -1,9 +1,9 @@
 import { APP_FONTS } from '@/lib/fonts';
 import '@/global.css';
 
+import { EmergencyDataProvider, useEmergencyData } from '@/lib/emergency-data-context';
 import { NAV_THEME, THEME } from '@/lib/theme';
 import { setSupabaseAccessTokenProvider } from '@/lib/supabase';
-import { supabase } from '@/lib/supabase';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { tokenCache } from '@clerk/clerk-expo/token-cache';
 import { ThemeProvider } from '@react-navigation/native';
@@ -46,13 +46,12 @@ SplashScreen.preventAutoHideAsync();
 
 function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
   const { isSignedIn, isLoaded, getToken, userId } = useAuth();
-  const [needsOnboarding, setNeedsOnboarding] = React.useState<boolean | null>(null);
 
   React.useEffect(() => {
-    if (isLoaded && (!isSignedIn || needsOnboarding !== null)) {
+    if (isLoaded) {
       SplashScreen.hideAsync();
     }
-  }, [isLoaded, isSignedIn, needsOnboarding]);
+  }, [isLoaded]);
 
   React.useEffect(() => {
     setSupabaseAccessTokenProvider(async () => {
@@ -72,42 +71,29 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
     };
   }, [getToken]);
 
-  React.useEffect(() => {
-    let cancelled = false;
+  if (!isLoaded) {
+    return null;
+  }
 
-    async function loadOnboardingState() {
-      if (!isLoaded) return;
-      if (!isSignedIn || !userId) {
-        if (!cancelled) setNeedsOnboarding(false);
-        return;
-      }
+  return (
+    <EmergencyDataProvider userId={userId} isSignedIn={isSignedIn}>
+      <AppStack colorScheme={colorScheme} isSignedIn={isSignedIn} />
+    </EmergencyDataProvider>
+  );
+}
 
-      const [profileResult, contactsResult] = await Promise.all([
-        supabase.from('profiles').select('user_id').eq('user_id', userId).maybeSingle(),
-        supabase
-          .from('emergency_contacts')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId),
-      ]);
+function AppStack({
+  colorScheme,
+  isSignedIn,
+}: {
+  colorScheme: 'light' | 'dark';
+  isSignedIn: boolean | undefined;
+}) {
+  const { profile, contacts, loading, loaded, error } = useEmergencyData();
+  const hasEmergencyData = Boolean(profile) && contacts.length > 0;
+  const needsOnboarding = isSignedIn ? !error && loaded && !hasEmergencyData : false;
 
-      const hasProfile = Boolean(profileResult.data?.user_id);
-      const hasContacts = (contactsResult.count ?? 0) > 0;
-
-      if (!cancelled) {
-        setNeedsOnboarding(!(hasProfile && hasContacts));
-      }
-    }
-
-    loadOnboardingState().catch(() => {
-      if (!cancelled) setNeedsOnboarding(false);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoaded, isSignedIn, userId]);
-
-  if (!isLoaded || (isSignedIn && needsOnboarding === null)) {
+  if (isSignedIn && loading) {
     return null;
   }
 
@@ -116,7 +102,6 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
       screenOptions={{
         contentStyle: { backgroundColor: THEME[colorScheme].background },
       }}>
-      {/* Screens only shown when the user is NOT signed in */}
       <Stack.Protected guard={!isSignedIn}>
         <Stack.Screen name="(auth)/sign-in" options={SIGN_IN_SCREEN_OPTIONS} />
         <Stack.Screen name="(auth)/sign-up" options={SIGN_UP_SCREEN_OPTIONS} />
@@ -124,20 +109,13 @@ function Routes({ colorScheme }: { colorScheme: 'light' | 'dark' }) {
         <Stack.Screen name="(auth)/forgot-password" options={DEFAULT_AUTH_SCREEN_OPTIONS} />
       </Stack.Protected>
 
-      {/* Screens only shown when the user IS signed in */}
-      <Stack.Protected guard={isSignedIn && needsOnboarding === true}>
+      <Stack.Protected guard={Boolean(isSignedIn && needsOnboarding)}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack.Protected>
 
-      <Stack.Protected guard={isSignedIn && needsOnboarding === false}>
+      <Stack.Protected guard={Boolean(isSignedIn && !needsOnboarding)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="profile"
-          options={{ title: '', headerShadowVisible: false, headerBackTitle: '' }}
-        />
       </Stack.Protected>
-
-      {/* Screens outside the guards are accessible to everyone (e.g. not found) */}
     </Stack>
   );
 }

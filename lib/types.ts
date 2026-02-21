@@ -13,6 +13,7 @@ export type BloodGroup =
 export interface ProfileData {
   full_name?: string | null;
   aadhar_number?: string | null;
+  phone_number?: string | null;
   address?: string | null;
   allergies: string[];
   medical_history: string[];

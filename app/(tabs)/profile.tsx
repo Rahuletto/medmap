@@ -1,45 +1,44 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { getEmergencyContacts, getProfile } from '@/lib/medical-records';
-import type { EmergencyContact, Profile } from '@/lib/types';
+import { useEmergencyData } from '@/lib/emergency-data-context';
+import { upsertProfile } from '@/lib/medical-records';
+import type { BloodGroup } from '@/lib/types';
 import { useAuth, useUser } from '@clerk/clerk-expo';
-import { useRouter } from 'expo-router';
+import { XIcon } from 'lucide-react-native';
 import * as React from 'react';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
 export default function ProfileScreen() {
-  const router = useRouter();
   const { user } = useUser();
   const { signOut } = useAuth();
-  const [profile, setProfile] = React.useState<Profile | null>(null);
-  const [contacts, setContacts] = React.useState<EmergencyContact[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const { profile, contacts, loading, refresh } = useEmergencyData();
+  const [editing, setEditing] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [fullName, setFullName] = React.useState('');
+  const [phoneNumber, setPhoneNumber] = React.useState('');
+  const [address, setAddress] = React.useState('');
+  const [bloodGroup, setBloodGroup] = React.useState<BloodGroup | null>(null);
+  const [heightCm, setHeightCm] = React.useState('');
+  const [weightKg, setWeightKg] = React.useState('');
+  const [allergiesText, setAllergiesText] = React.useState('');
+  const [medicalHistoryText, setMedicalHistoryText] = React.useState('');
 
   React.useEffect(() => {
-    async function load() {
-      if (!user?.id) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const [loadedProfile, loadedContacts] = await Promise.all([
-          getProfile(user.id),
-          getEmergencyContacts(user.id),
-        ]);
-        setProfile(loadedProfile);
-        setContacts(loadedContacts);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    load();
-  }, [user?.id]);
+    if (editing) return;
+    setFullName(profile?.data.full_name ?? user?.fullName ?? '');
+    setPhoneNumber(profile?.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? '');
+    setAddress(profile?.data.address ?? '');
+    setBloodGroup(profile?.blood_group ?? null);
+    setHeightCm(profile?.data.height_cm == null ? '' : String(profile.data.height_cm));
+    setWeightKg(profile?.data.weight_kg == null ? '' : String(profile.data.weight_kg));
+    setAllergiesText(profile?.data.allergies?.join(', ') ?? '');
+    setMedicalHistoryText(profile?.data.medical_history?.join(', ') ?? '');
+  }, [editing, profile, user?.fullName, user?.phoneNumbers]);
 
   const userName = user?.fullName || user?.emailAddresses[0]?.emailAddress || 'Unknown User';
   const userInitials = userName
@@ -49,13 +48,49 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .toUpperCase();
 
+  function parseOptionalNumber(value: string): number | null {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  function splitCsv(value: string): string[] {
+    return value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+  }
+
+  async function handleSaveProfile() {
+    if (!user?.id) return;
+    setSaving(true);
+    try {
+      await upsertProfile(user.id, bloodGroup, {
+        full_name: fullName.trim() || null,
+        aadhar_number: profile?.data.aadhar_number ?? null,
+        phone_number: phoneNumber.trim() || null,
+        address: address.trim() || null,
+        allergies: splitCsv(allergiesText),
+        medical_history: splitCsv(medicalHistoryText),
+        height_cm: parseOptionalNumber(heightCm),
+        weight_kg: parseOptionalNumber(weightKg),
+      });
+
+      await refresh();
+      setEditing(false);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-5 px-4 pb-32 pt-6"
-        showsVerticalScrollIndicator={false}
-      >
+    <>
+      <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="gap-5 px-4 pb-32 pt-6"
+          showsVerticalScrollIndicator={false}>
         <View className="items-center gap-3">
           <Avatar alt={`${userName}'s avatar`} className="size-24">
             <AvatarImage source={user?.imageUrl ? { uri: user.imageUrl } : undefined} />
@@ -64,32 +99,44 @@ export default function ProfileScreen() {
             </AvatarFallback>
           </Avatar>
           <View className="items-center gap-1">
-            <Text className="text-2xl font-bold text-center">{userName}</Text>
-            <Text className="text-sm text-muted-foreground text-center">
+            <Text className="text-center text-2xl font-bold">{userName}</Text>
+            <Text className="text-center text-sm text-muted-foreground">
               {user?.emailAddresses[0]?.emailAddress}
             </Text>
           </View>
         </View>
 
-        <View className="rounded-2xl border border-border bg-card p-4 gap-3">
-          <Text className="text-lg font-semibold">Emergency Details</Text>
+          <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-lg font-semibold">Emergency Details</Text>
+              <Button variant="outline" size="sm" onPress={() => setEditing(true)}>
+                <Text>Edit</Text>
+              </Button>
+            </View>
           <DetailRow label="Full Name" value={userName} />
+          <DetailRow label="Aadhar Number" value={profile?.data.aadhar_number ?? 'Not set'} />
           <DetailRow label="Blood Group" value={profile?.blood_group ?? 'Not set'} />
           <DetailRow
             label="Height"
             value={
-              typeof profile?.data?.height_cm === 'number' ? `${profile.data.height_cm} cm` : 'Not set'
+              typeof profile?.data?.height_cm === 'number'
+                ? `${profile.data.height_cm} cm`
+                : 'Not set'
             }
           />
           <DetailRow
             label="Weight"
             value={
-              typeof profile?.data?.weight_kg === 'number' ? `${profile.data.weight_kg} kg` : 'Not set'
+              typeof profile?.data?.weight_kg === 'number'
+                ? `${profile.data.weight_kg} kg`
+                : 'Not set'
             }
           />
           <DetailRow
             label="Allergies"
-            value={profile?.data?.allergies?.length ? profile.data.allergies.join(', ') : 'None listed'}
+            value={
+              profile?.data?.allergies?.length ? profile.data.allergies.join(', ') : 'None listed'
+            }
           />
           <DetailRow
             label="Medical History"
@@ -101,18 +148,20 @@ export default function ProfileScreen() {
           />
           <DetailRow
             label="Primary Phone"
-            value={user?.phoneNumbers?.[0]?.phoneNumber ?? 'Not set'}
+            value={profile?.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? 'Not set'}
           />
         </View>
 
-        <View className="rounded-2xl border border-border bg-card p-4 gap-3">
+          <View className="gap-3 rounded-2xl border border-border bg-card p-4">
           <Text className="text-lg font-semibold">Emergency Contacts</Text>
           {loading ? <Text className="text-sm text-muted-foreground">Loading...</Text> : null}
           {!loading && contacts.length === 0 ? (
             <Text className="text-sm text-muted-foreground">No emergency contacts added yet.</Text>
           ) : null}
           {contacts.map((contact) => (
-            <View key={contact.id} className="rounded-xl border border-border bg-background px-3 py-2.5">
+            <View
+              key={contact.id}
+              className="rounded-xl border border-border bg-background px-3 py-2.5">
               <Text className="font-semibold">{contact.name}</Text>
               <Text className="text-sm text-muted-foreground">{contact.relationship}</Text>
               <Text className="text-sm">{contact.phone}</Text>
@@ -120,21 +169,94 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <View className="gap-2">
-          <Button variant="outline" onPress={() => router.back()}>
-            <Text>Back</Text>
-          </Button>
+          <View className="flex items-center justify-center gap-2">
           <Button
+            className="h-auto w-fit rounded-3xl px-12"
             variant="destructive"
             onPress={async () => {
               await signOut();
-            }}
-          >
-            <Text>Sign Out</Text>
+            }}>
+            <Text className="text-lg font-semibold">Sign Out</Text>
           </Button>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+
+      <Modal visible={editing} transparent animationType="slide" onRequestClose={() => setEditing(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          className="flex-1 justify-end">
+          <Pressable className="flex-1" onPress={() => setEditing(false)} />
+          <View className="rounded-t-3xl border-t border-border bg-background px-5 pb-10 pt-6">
+            <View className="mb-4 flex-row items-center justify-between">
+              <Text className="text-lg font-semibold">Edit Profile</Text>
+              <Button variant="ghost" size="icon" className="rounded-full" onPress={() => setEditing(false)}>
+                <XIcon className="size-5 text-foreground" />
+              </Button>
+            </View>
+
+            <ScrollView contentContainerClassName="gap-3 pb-4" keyboardShouldPersistTaps="handled">
+              <Input value={fullName} onChangeText={setFullName} placeholder="Full name" />
+              <Input
+                value={phoneNumber}
+                onChangeText={setPhoneNumber}
+                placeholder="Phone number"
+                keyboardType="phone-pad"
+              />
+              <Input value={address} onChangeText={setAddress} placeholder="Address" />
+              <View className="gap-2">
+                <Text className="text-sm text-muted-foreground">Blood Group</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {BLOOD_GROUPS.map((group) => (
+                    <Pressable
+                      key={group}
+                      onPress={() => setBloodGroup(group)}
+                      className={`rounded-full border px-3 py-1.5 ${
+                        bloodGroup === group ? 'border-foreground bg-foreground' : 'border-border'
+                      }`}>
+                      <Text className={bloodGroup === group ? 'text-background' : ''}>{group}</Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    onPress={() => setBloodGroup(null)}
+                    className={`rounded-full border px-3 py-1.5 ${
+                      bloodGroup === null ? 'border-foreground bg-foreground' : 'border-border'
+                    }`}>
+                    <Text className={bloodGroup === null ? 'text-background' : ''}>Clear</Text>
+                  </Pressable>
+                </View>
+              </View>
+              <Input
+                value={heightCm}
+                onChangeText={setHeightCm}
+                keyboardType="numeric"
+                placeholder="Height (cm)"
+              />
+              <Input
+                value={weightKg}
+                onChangeText={setWeightKg}
+                keyboardType="numeric"
+                placeholder="Weight (kg)"
+              />
+              <Input
+                value={allergiesText}
+                onChangeText={setAllergiesText}
+                placeholder="Allergies (comma separated)"
+              />
+              <Input
+                value={medicalHistoryText}
+                onChangeText={setMedicalHistoryText}
+                placeholder="Medical history (comma separated)"
+              />
+            </ScrollView>
+
+            <Button onPress={handleSaveProfile} disabled={saving}>
+              <Text>{saving ? 'Saving...' : 'Save changes'}</Text>
+            </Button>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
   );
 }
 

@@ -21,6 +21,22 @@ function ensureStringArray(value: unknown): string[] {
     .filter(Boolean);
 }
 
+function normalizeContactValue(value: string | null | undefined) {
+  return (value ?? '').trim().toLowerCase();
+}
+
+function normalizePhoneValue(value: string | null | undefined) {
+  return (value ?? '').replace(/\s+/g, '');
+}
+
+function isMissingPhoneColumnError(error: unknown) {
+  const message =
+    typeof error === 'object' && error && 'message' in error
+      ? String((error as { message?: unknown }).message ?? '')
+      : String(error ?? '');
+  return message.includes('phone_number');
+}
+
 // ── Profile ──
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -38,6 +54,7 @@ export async function getProfile(userId: string): Promise<Profile | null> {
     data: {
       full_name: data.full_name ?? null,
       aadhar_number: data.aadhar_number ?? null,
+      phone_number: data.phone_number ?? null,
       address: data.address ?? null,
       allergies: ensureStringArray(data.allergies),
       medical_history: ensureStringArray(data.medical_history),
@@ -54,10 +71,11 @@ export async function upsertProfile(
   bloodGroup: BloodGroup | null,
   profileData: ProfileData
 ): Promise<void> {
-  const { error } = await supabase.from('profiles').upsert({
+  const payload = {
     user_id: userId,
     full_name: profileData.full_name?.trim() ?? '',
     aadhar_number: profileData.aadhar_number?.trim() ?? '',
+    phone_number: profileData.phone_number?.trim() ?? null,
     address: profileData.address?.trim() ?? null,
     blood_group: bloodGroup,
     height_cm: profileData.height_cm ?? null,
@@ -65,9 +83,15 @@ export async function upsertProfile(
     allergies: profileData.allergies ?? [],
     medical_history: profileData.medical_history ?? [],
     updated_at: new Date().toISOString(),
-  });
+  };
 
-  if (error) throw error;
+  const { error } = await supabase.from('profiles').upsert(payload);
+  if (!error) return;
+  if (!isMissingPhoneColumnError(error)) throw error;
+
+  const { phone_number: _phoneNumber, ...payloadWithoutPhone } = payload;
+  const { error: fallbackError } = await supabase.from('profiles').upsert(payloadWithoutPhone);
+  if (fallbackError) throw fallbackError;
 }
 
 // ── Emergency Contacts ──
@@ -80,11 +104,41 @@ export async function getEmergencyContacts(userId: string): Promise<EmergencyCon
     .order('created_at', { ascending: false });
 
   if (error) throw error;
-  return data ?? [];
+
+  const unique = new Map<string, EmergencyContact>();
+  for (const row of data ?? []) {
+    const key = `${normalizeContactValue(row.name)}::${normalizePhoneValue(row.phone)}`;
+    if (!unique.has(key)) {
+      unique.set(key, row);
+    }
+  }
+
+  return [...unique.values()];
 }
 
 export async function addEmergencyContact(contact: EmergencyContactInsert): Promise<void> {
-  const { error } = await supabase.from('emergency_contacts').insert(contact);
+  const normalizedName = contact.name.trim();
+  const normalizedPhone = normalizePhoneValue(contact.phone);
+
+  const { data: existingRows, error: lookupError } = await supabase
+    .from('emergency_contacts')
+    .select('id,name,phone')
+    .eq('user_id', contact.user_id)
+    .eq('phone', normalizedPhone);
+
+  if (lookupError) throw lookupError;
+
+  const alreadyExists = (existingRows ?? []).some(
+    (row) => normalizeContactValue(row.name) === normalizeContactValue(normalizedName)
+  );
+
+  if (alreadyExists) return;
+
+  const { error } = await supabase.from('emergency_contacts').insert({
+    ...contact,
+    name: normalizedName,
+    phone: normalizedPhone,
+  });
   if (error) throw error;
 }
 

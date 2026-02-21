@@ -12,7 +12,7 @@ export function UserMenu() {
       variant="ghost"
       size="icon"
       className="size-8 rounded-full"
-      onPress={() => router.push('/profile')}
+      onPress={() => router.push('/(tabs)/profile')}
       accessibilityLabel="Open profile"
     >
       <UserAvatar />

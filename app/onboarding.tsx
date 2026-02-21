@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { useEmergencyData } from '@/lib/emergency-data-context';
 import { APP_FONTS } from '@/lib/fonts';
 import { addEmergencyContact, upsertProfile } from '@/lib/medical-records';
 import type { BloodGroup } from '@/lib/types';
@@ -91,7 +92,7 @@ function formatAadhar(value: string) {
 function normalizeContact(contact: EmergencyContactDraft): EmergencyContactDraft {
   return {
     name: contact.name.trim(),
-    phone: contact.phone.trim(),
+    phone: contact.phone.trim().replace(/\s+/g, ''),
     relationship: contact.relationship.trim(),
   };
 }
@@ -100,15 +101,29 @@ function isContactComplete(contact: EmergencyContactDraft) {
   return Boolean(contact.name && contact.phone);
 }
 
+function dedupeContacts(contacts: EmergencyContactDraft[]) {
+  const unique = new Map<string, EmergencyContactDraft>();
+  for (const contact of contacts) {
+    const key = `${contact.name.trim().toLowerCase()}::${contact.phone.trim().replace(/\s+/g, '')}`;
+    if (!unique.has(key)) {
+      unique.set(key, contact);
+    }
+  }
+  return [...unique.values()];
+}
+
 export default function OnboardingScreen() {
   const { user } = useUser();
+  const { refresh, profile, contacts, loading } = useEmergencyData();
   const insets = useSafeAreaInsets();
+  const hydratedRef = React.useRef(false);
 
   const [step, setStep] = React.useState<Step>(1);
   const [saving, setSaving] = React.useState(false);
 
   const [fullName, setFullName] = React.useState('');
   const [aadharNumber, setAadharNumber] = React.useState('');
+  const [phoneNumber, setPhoneNumber] = React.useState('');
   const [address, setAddress] = React.useState('');
   const [bloodGroup, setBloodGroup] = React.useState<BloodGroup | null>(null);
   const [allergies, setAllergies] = React.useState<string[]>(['']);
@@ -122,6 +137,50 @@ export default function OnboardingScreen() {
 
   const progressWidth = `${(step / TOTAL_STEPS) * 100}%` as const;
   const currentStepContent = STEP_CONTENT[step];
+
+  React.useEffect(() => {
+    if (hydratedRef.current || loading) return;
+
+    if (!profile && contacts.length === 0) {
+      if (user?.fullName) {
+        setFullName(user.fullName);
+      }
+      if (user?.phoneNumbers?.[0]?.phoneNumber) {
+        setPhoneNumber(user.phoneNumbers[0].phoneNumber);
+      }
+      hydratedRef.current = true;
+      return;
+    }
+
+    if (profile) {
+      setFullName(profile.data.full_name ?? user?.fullName ?? '');
+      setAadharNumber(profile.data.aadhar_number ?? '');
+      setPhoneNumber(profile.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? '');
+      setAddress(profile.data.address ?? '');
+      setBloodGroup(profile.blood_group ?? null);
+      setAllergies(profile.data.allergies?.length ? profile.data.allergies : ['']);
+      setMedicalHistory(profile.data.medical_history?.length ? profile.data.medical_history : ['']);
+      setHeightCm(profile.data.height_cm ?? null);
+      setWeightKg(profile.data.weight_kg ?? null);
+    } else {
+      if (user?.fullName) setFullName(user.fullName);
+      if (user?.phoneNumbers?.[0]?.phoneNumber) {
+        setPhoneNumber(user.phoneNumbers[0].phoneNumber);
+      }
+    }
+
+    if (contacts.length > 0) {
+      setEmergencyContacts(
+        contacts.map((contact) => ({
+          name: contact.name,
+          phone: contact.phone,
+          relationship: contact.relationship,
+        }))
+      );
+    }
+
+    hydratedRef.current = true;
+  }, [contacts, loading, profile, user?.fullName, user?.phoneNumbers]);
 
   function updateListItem(
     setter: React.Dispatch<React.SetStateAction<string[]>>,
@@ -174,7 +233,9 @@ export default function OnboardingScreen() {
 
   function isStepValid(targetStep: Step) {
     if (targetStep === 1) {
-      return Boolean(fullName.trim() && toAadharDigits(aadharNumber).length === 12);
+      return Boolean(
+        fullName.trim() && toAadharDigits(aadharNumber).length === 12 && phoneNumber.trim()
+      );
     }
     if (targetStep === 2) return Boolean(bloodGroup);
     if (targetStep === 5) {
@@ -195,7 +256,7 @@ export default function OnboardingScreen() {
 
   async function finishOnboarding() {
     if (!user?.id) return;
-    if (!fullName.trim() || toAadharDigits(aadharNumber).length !== 12) return;
+    if (!fullName.trim() || toAadharDigits(aadharNumber).length !== 12 || !phoneNumber.trim()) return;
     if (!hasValidContact()) return;
     if (!heightCm || !weightKg) return;
 
@@ -207,10 +268,12 @@ export default function OnboardingScreen() {
       const cleanedContacts = emergencyContacts
         .map(normalizeContact)
         .filter((contact) => contact.name && contact.phone);
+      const uniqueContacts = dedupeContacts(cleanedContacts);
 
       await upsertProfile(user.id, bloodGroup, {
         full_name: fullName.trim(),
         aadhar_number: formatAadhar(aadharNumber),
+        phone_number: phoneNumber.trim(),
         address: address.trim() || null,
         allergies: cleanedAllergies,
         medical_history: cleanedMedicalHistory,
@@ -218,7 +281,7 @@ export default function OnboardingScreen() {
         weight_kg: weightKg,
       });
 
-      for (const contact of cleanedContacts) {
+      for (const contact of uniqueContacts) {
         await addEmergencyContact({
           user_id: user.id,
           name: contact.name,
@@ -227,6 +290,7 @@ export default function OnboardingScreen() {
         });
       }
 
+      await refresh();
       router.replace('/(tabs)');
     } catch (error) {
       console.error(error);
@@ -266,9 +330,11 @@ export default function OnboardingScreen() {
             <PersonalDetailsStep
               fullName={fullName}
               aadharNumber={aadharNumber}
+              phoneNumber={phoneNumber}
               address={address}
               onChangeFullName={setFullName}
               onChangeAadharNumber={setAadharNumber}
+              onChangePhoneNumber={setPhoneNumber}
               onChangeAddress={setAddress}
             />
           ) : null}
@@ -358,16 +424,20 @@ export default function OnboardingScreen() {
 function PersonalDetailsStep({
   fullName,
   aadharNumber,
+  phoneNumber,
   address,
   onChangeFullName,
   onChangeAadharNumber,
+  onChangePhoneNumber,
   onChangeAddress,
 }: {
   fullName: string;
   aadharNumber: string;
+  phoneNumber: string;
   address: string;
   onChangeFullName: (value: string) => void;
   onChangeAadharNumber: (value: string) => void;
+  onChangePhoneNumber: (value: string) => void;
   onChangeAddress: (value: string) => void;
 }) {
   const aadharRef1 = React.useRef<TextInput>(null);
@@ -456,6 +526,13 @@ function PersonalDetailsStep({
           </View>
         </View>
       </View>
+
+      <Input
+        value={phoneNumber}
+        onChangeText={onChangePhoneNumber}
+        placeholder="Phone number"
+        keyboardType="phone-pad"
+      />
 
       <Input
         value={address}

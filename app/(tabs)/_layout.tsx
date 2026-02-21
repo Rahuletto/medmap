@@ -1,11 +1,8 @@
-import { useUser } from '@clerk/clerk-expo';
 import { NativeTabs, Icon, Label } from 'expo-router/unstable-native-tabs';
 
 export default function TabLayout() {
-  const { user } = useUser();
-
   return (
-    <NativeTabs minimizeBehavior="onScrollDown" iconColor={'#FF4F4F'}>
+    <NativeTabs minimizeBehavior="onScrollUp" iconColor={'#FF4F4F'}>
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: 'house', selected: 'house.fill' }} />
         <Label>Home</Label>
@@ -13,6 +10,10 @@ export default function TabLayout() {
       <NativeTabs.Trigger name="records">
         <Icon sf={{ default: 'list.clipboard', selected: 'list.clipboard.fill' }} />
         <Label>Records</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="chatbot">
+        <Icon sf={{ default: 'message', selected: 'message.fill' }} />
+        <Label>Chat</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="profile">
         <Icon
