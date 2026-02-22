@@ -5,7 +5,7 @@ import { addDoctorVisit, addMedication, getRecordsSearchItems } from '@/lib/medi
 import type { MedicationChecklistPeriod, RecordsSearchItem } from '@/lib/types';
 import { useUser } from '@clerk/clerk-expo';
 import * as React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const PERIODS: MedicationChecklistPeriod[] = ['Morning', 'Evening', 'Night'];
@@ -165,131 +165,142 @@ export default function RecordsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <View className="flex-1 px-4 pt-4">
-        <Input
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search reports..."
-          returnKeyType="search"
-        />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior="padding"
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}>
+          <Input
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search reports..."
+            returnKeyType="search"
+          />
 
-        <Button
-          className="mt-3"
-          variant="outline"
-          onPress={() => {
-            setError(null);
-            setShowDoctorEntryForm((prev) => !prev);
-          }}
-        >
-          <Text>{showDoctorEntryForm ? 'Hide doctor entry form' : 'Add doctor entry'}</Text>
-        </Button>
+          <Button
+            className="mt-3"
+            variant="outline"
+            onPress={() => {
+              setError(null);
+              setShowDoctorEntryForm((prev) => !prev);
+            }}
+          >
+            <Text>{showDoctorEntryForm ? 'Hide doctor entry form' : 'Add doctor entry'}</Text>
+          </Button>
 
-        {showDoctorEntryForm ? (
-          <View className="mt-3 gap-2 rounded-xl border border-border bg-card p-3">
-            <Input
-              value={visitDate}
-              onChangeText={setVisitDate}
-              placeholder="Visit date (YYYY-MM-DD)"
-              returnKeyType="done"
-            />
-            <Input
-              value={doctorName}
-              onChangeText={setDoctorName}
-              placeholder="Doctor name"
-              returnKeyType="next"
-            />
-            <Input
-              value={specialty}
-              onChangeText={setSpecialty}
-              placeholder="Specialty"
-              returnKeyType="next"
-            />
-            <Input
-              value={diagnosis}
-              onChangeText={setDiagnosis}
-              placeholder="Diagnosis (required)"
-              returnKeyType="next"
-            />
-            {/* ── Prescriptions ── each row saves directly as a medication */}
-            <View className="gap-1.5">
-              <Text className="text-xs text-muted-foreground">Prescriptions</Text>
-              {prescriptions.map((row, index) => (
-                <View key={index} className="gap-1.5 rounded-xl border border-border bg-background p-3">
-                  <View className="flex-row items-center gap-2">
-                    <View className="flex-1">
-                      <Input
-                        value={row.name}
-                        onChangeText={(v) => updateRow(index, 'name', v)}
-                        placeholder="Medicine name"
-                        returnKeyType="next"
-                      />
+          {showDoctorEntryForm ? (
+            <View className="mt-3 gap-2 rounded-xl border border-border bg-card p-3">
+              <Input
+                value={visitDate}
+                onChangeText={setVisitDate}
+                placeholder="Visit date (YYYY-MM-DD)"
+                returnKeyType="done"
+              />
+              <Input
+                value={doctorName}
+                onChangeText={setDoctorName}
+                placeholder="Doctor name"
+                returnKeyType="next"
+              />
+              <Input
+                value={specialty}
+                onChangeText={setSpecialty}
+                placeholder="Specialty"
+                returnKeyType="next"
+              />
+              <Input
+                value={diagnosis}
+                onChangeText={setDiagnosis}
+                placeholder="Diagnosis (required)"
+                returnKeyType="next"
+              />
+              {/* ── Prescriptions ── each row saves directly as a medication */}
+              <View className="gap-1.5">
+                <Text className="text-xs text-muted-foreground">Prescriptions</Text>
+                {prescriptions.map((row, index) => (
+                  <View key={index} className="gap-1.5 rounded-xl border border-border bg-background p-3">
+                    <View className="flex-row items-center gap-2">
+                      <View className="flex-1">
+                        <Input
+                          value={row.name}
+                          onChangeText={(v) => updateRow(index, 'name', v)}
+                          placeholder="Medicine name"
+                          returnKeyType="next"
+                        />
+                      </View>
+                      <View className="w-28">
+                        <Input
+                          value={row.dosage}
+                          onChangeText={(v) => updateRow(index, 'dosage', v)}
+                          placeholder="Dosage"
+                          returnKeyType="next"
+                        />
+                      </View>
                     </View>
-                    <View className="w-28">
-                      <Input
-                        value={row.dosage}
-                        onChangeText={(v) => updateRow(index, 'dosage', v)}
-                        placeholder="Dosage"
-                        returnKeyType="next"
-                      />
-                    </View>
-                  </View>
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-row gap-1.5">
-                      {PERIODS.map((period) => (
-                        <Pressable
-                          key={period}
-                          onPress={() => updateRow(index, 'period', period)}
-                          className={`rounded-full border px-3 py-1 ${
-                            row.period === period
-                              ? 'border-foreground bg-foreground'
-                              : 'border-border'
-                          }`}>
-                          <Text
-                            className={`text-xs font-semibold ${
-                              row.period === period ? 'text-background' : ''
+                    <View className="flex-row items-center justify-between">
+                      <View className="flex-row gap-1.5">
+                        {PERIODS.map((period) => (
+                          <Pressable
+                            key={period}
+                            onPress={() => updateRow(index, 'period', period)}
+                            className={`rounded-full border px-3 py-1 ${
+                              row.period === period
+                                ? 'border-foreground bg-foreground'
+                                : 'border-border'
                             }`}>
-                            {period}
-                          </Text>
-                        </Pressable>
-                      ))}
+                            <Text
+                              className={`text-xs font-semibold ${
+                                row.period === period ? 'text-background' : ''
+                              }`}>
+                              {period}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      <Pressable onPress={() => removeRow(index)}>
+                        <Text className="text-xs text-destructive">Remove</Text>
+                      </Pressable>
                     </View>
-                    <Pressable onPress={() => removeRow(index)}>
-                      <Text className="text-xs text-destructive">Remove</Text>
-                    </Pressable>
                   </View>
-                </View>
-              ))}
-              <Button variant="outline" onPress={addRow}>
-                <Text className="text-sm">+ Add prescription</Text>
+                ))}
+                <Button variant="outline" onPress={addRow}>
+                  <Text className="text-sm">+ Add prescription</Text>
+                </Button>
+              </View>
+              <Input
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Notes"
+                returnKeyType="done"
+              />
+              <Button onPress={onSaveDoctorEntry} disabled={savingDoctorEntry}>
+                <Text>{savingDoctorEntry ? 'Saving...' : 'Save doctor entry'}</Text>
               </Button>
             </View>
-            <Input
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Notes"
-              returnKeyType="done"
-            />
-            <Button onPress={onSaveDoctorEntry} disabled={savingDoctorEntry}>
-              <Text>{savingDoctorEntry ? 'Saving...' : 'Save doctor entry'}</Text>
-            </Button>
-          </View>
-        ) : null}
-
-        {error ? <Text className="mt-3 text-sm text-destructive">{error}</Text> : null}
-
-        <ScrollView className="mt-4" contentContainerClassName="gap-2 pb-24">
-          {loading ? <Text className="text-sm text-muted-foreground">Loading records...</Text> : null}
-          {!loading && filtered.length === 0 ? (
-            <Text className="text-sm text-muted-foreground">No records found.</Text>
           ) : null}
-          {filtered.map((item) => (
-            <View key={item.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
-              <Text className="text-sm font-semibold">{item.title}</Text>
-              <Text className="text-xs text-muted-foreground">{item.subtitle}</Text>
-            </View>
-          ))}
+
+          {error ? <Text className="mt-3 text-sm text-destructive">{error}</Text> : null}
+
+          <View className="mt-4 gap-2">
+            {loading ? <Text className="text-sm text-muted-foreground">Loading records...</Text> : null}
+            {!loading && filtered.length === 0 ? (
+              <Text className="text-sm text-muted-foreground">No records found.</Text>
+            ) : null}
+            {filtered.map((item) => (
+              <View key={item.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
+                <Text className="text-sm font-semibold">{item.title}</Text>
+                <Text className="text-xs text-muted-foreground">{item.subtitle}</Text>
+              </View>
+            ))}
+          </View>
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
