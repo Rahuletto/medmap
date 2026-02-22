@@ -1,12 +1,18 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { addDoctorVisit, getRecordsSearchItems } from '@/lib/medical-records';
-import type { RecordsSearchItem } from '@/lib/types';
+import { addDoctorVisit, addMedication, getRecordsSearchItems } from '@/lib/medical-records';
+import type { MedicationChecklistPeriod, RecordsSearchItem } from '@/lib/types';
 import { useUser } from '@clerk/clerk-expo';
 import * as React from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+const PERIODS: MedicationChecklistPeriod[] = ['Morning', 'Evening', 'Night'];
+
+type PrescriptionRow = { name: string; dosage: string; period: MedicationChecklistPeriod };
+
+const EMPTY_ROW = (): PrescriptionRow => ({ name: '', dosage: '', period: 'Morning' });
 
 export default function RecordsScreen() {
   const { user } = useUser();
@@ -22,7 +28,22 @@ export default function RecordsScreen() {
   const [specialty, setSpecialty] = React.useState('');
   const [diagnosis, setDiagnosis] = React.useState('');
   const [notes, setNotes] = React.useState('');
-  const [prescriptionsText, setPrescriptionsText] = React.useState('');
+  // Each row = one prescription with name, dosage and time-of-day period
+  const [prescriptions, setPrescriptions] = React.useState<PrescriptionRow[]>([EMPTY_ROW()]);
+
+  function updateRow(index: number, field: keyof PrescriptionRow, value: string) {
+    setPrescriptions((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, [field]: value } : row))
+    );
+  }
+
+  function addRow() {
+    setPrescriptions((prev) => [...prev, EMPTY_ROW()]);
+  }
+
+  function removeRow(index: number) {
+    setPrescriptions((prev) => (prev.length === 1 ? [EMPTY_ROW()] : prev.filter((_, i) => i !== index)));
+  }
 
   const userId = user?.id;
 
@@ -68,9 +89,12 @@ export default function RecordsScreen() {
       return;
     }
 
+
     setSavingDoctorEntry(true);
     setError(null);
     try {
+      const validPrescriptions = prescriptions.filter((row) => row.name.trim());
+
       await addDoctorVisit({
         user_id: userId,
         visit_date: normalizedVisitDate,
@@ -79,18 +103,39 @@ export default function RecordsScreen() {
           specialty: specialty.trim(),
           diagnosis: normalizedDiagnosis,
           notes: notes.trim(),
-          prescriptions: prescriptionsText
-            .split(',')
-            .map((value) => value.trim())
-            .filter(Boolean),
+          // Store names in the visit for search/display
+          prescriptions: validPrescriptions.map((row) => row.name.trim()),
         },
       });
+
+      // Save each prescription as a proper medication entry in the DB.
+      // Notes format: "Diagnosis: X\n<doctor notes>" — the Diagnosis: prefix must
+      // stay on the first line so the MedMap diagnosis extractor still works.
+      const doctorNotes = notes.trim();
+      await Promise.all(
+        validPrescriptions.map((row) =>
+          addMedication({
+            user_id: userId,
+            active: true,
+            data: {
+              name: row.name.trim(),
+              dosage: row.dosage.trim(),
+              frequency: row.period,
+              start_date: normalizedVisitDate,
+              end_date: null,
+              notes: doctorNotes
+                ? `Diagnosis: ${normalizedDiagnosis}\n${doctorNotes}`
+                : `Diagnosis: ${normalizedDiagnosis}`,
+            },
+          })
+        )
+      );
 
       setDoctorName('');
       setSpecialty('');
       setDiagnosis('');
       setNotes('');
-      setPrescriptionsText('');
+      setPrescriptions([EMPTY_ROW()]);
       setShowDoctorEntryForm(false);
       await refresh();
     } catch (err) {
@@ -102,7 +147,7 @@ export default function RecordsScreen() {
     diagnosis,
     doctorName,
     notes,
-    prescriptionsText,
+    prescriptions,
     refresh,
     specialty,
     userId,
@@ -165,12 +210,59 @@ export default function RecordsScreen() {
               placeholder="Diagnosis (required)"
               returnKeyType="next"
             />
-            <Input
-              value={prescriptionsText}
-              onChangeText={setPrescriptionsText}
-              placeholder="Prescriptions (comma separated)"
-              returnKeyType="next"
-            />
+            {/* ── Prescriptions ── each row saves directly as a medication */}
+            <View className="gap-1.5">
+              <Text className="text-xs text-muted-foreground">Prescriptions</Text>
+              {prescriptions.map((row, index) => (
+                <View key={index} className="gap-1.5 rounded-xl border border-border bg-background p-3">
+                  <View className="flex-row items-center gap-2">
+                    <View className="flex-1">
+                      <Input
+                        value={row.name}
+                        onChangeText={(v) => updateRow(index, 'name', v)}
+                        placeholder="Medicine name"
+                        returnKeyType="next"
+                      />
+                    </View>
+                    <View className="w-28">
+                      <Input
+                        value={row.dosage}
+                        onChangeText={(v) => updateRow(index, 'dosage', v)}
+                        placeholder="Dosage"
+                        returnKeyType="next"
+                      />
+                    </View>
+                  </View>
+                  <View className="flex-row items-center justify-between">
+                    <View className="flex-row gap-1.5">
+                      {PERIODS.map((period) => (
+                        <Pressable
+                          key={period}
+                          onPress={() => updateRow(index, 'period', period)}
+                          className={`rounded-full border px-3 py-1 ${
+                            row.period === period
+                              ? 'border-foreground bg-foreground'
+                              : 'border-border'
+                          }`}>
+                          <Text
+                            className={`text-xs font-semibold ${
+                              row.period === period ? 'text-background' : ''
+                            }`}>
+                            {period}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    <Pressable onPress={() => removeRow(index)}>
+                      <Text className="text-xs text-destructive">Remove</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              <Button variant="outline" onPress={addRow}>
+                <Text className="text-sm">+ Add prescription</Text>
+              </Button>
+            </View>
             <Input
               value={notes}
               onChangeText={setNotes}

@@ -5,8 +5,6 @@ import { Text } from '@/components/ui/text';
 import { useEmergencyData } from '@/lib/emergency-data-context';
 import { APP_FONTS } from '@/lib/fonts';
 import {
-  addMedication,
-  getDoctorVisits,
   getMedicationChecklist,
   setMedicationTaken,
 } from '@/lib/medical-records';
@@ -94,12 +92,6 @@ export default function HomeScreen() {
   const [activeShelf, setActiveShelf] = React.useState<'vital' | 'medication' | null>(null);
   const [activeVitalType, setActiveVitalType] = React.useState<Exclude<VitalType, 'weight'>>('bpm');
   const [inputValue, setInputValue] = React.useState('');
-  const [medicationName, setMedicationName] = React.useState('');
-  const [medicationDose, setMedicationDose] = React.useState('');
-  const [medicationDiagnosis, setMedicationDiagnosis] = React.useState('');
-  const [diagnosisOptions, setDiagnosisOptions] = React.useState<string[]>([]);
-  const [medicationPeriod, setMedicationPeriod] =
-    React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [saving, setSaving] = React.useState(false);
   const [currentPeriod, setCurrentPeriod] =
     React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
@@ -126,47 +118,17 @@ export default function HomeScreen() {
     }
   }, [userId]);
 
-  const refreshDiagnosisOptions = React.useCallback(async () => {
-    if (!userId) {
-      setDiagnosisOptions([]);
-      setMedicationDiagnosis('');
-      return;
-    }
-
-    try {
-      const visits = await getDoctorVisits(userId);
-      const unique = new Set<string>();
-      for (const visit of visits) {
-        const diagnosis = visit.data.diagnosis?.trim();
-        if (diagnosis) unique.add(diagnosis);
-      }
-
-      const nextOptions = [...unique];
-      setDiagnosisOptions(nextOptions);
-      setMedicationDiagnosis((prev) => {
-        if (prev && nextOptions.includes(prev)) return prev;
-        return nextOptions[0] ?? '';
-      });
-    } catch (error) {
-      console.error(error);
-      setDiagnosisOptions([]);
-      setMedicationDiagnosis('');
-    }
-  }, [userId]);
-
   React.useEffect(() => {
     refreshVitals().catch(console.error);
     refreshChecklist().catch(console.error);
-    refreshDiagnosisOptions().catch(console.error);
-  }, [refreshChecklist, refreshDiagnosisOptions, refreshVitals]);
+  }, [refreshChecklist, refreshVitals]);
 
   useFocusEffect(
     React.useCallback(() => {
       void refreshVitals();
       void refreshChecklist();
-      void refreshDiagnosisOptions();
       return undefined;
-    }, [refreshChecklist, refreshDiagnosisOptions, refreshVitals])
+    }, [refreshChecklist, refreshVitals])
   );
 
   React.useEffect(() => {
@@ -183,22 +145,9 @@ export default function HomeScreen() {
     setActiveShelf('vital');
   }
 
-  function openMedicationShelf() {
-    setMedicationName('');
-    setMedicationDose('');
-    setMedicationDiagnosis((prev) => {
-      if (prev && diagnosisOptions.includes(prev)) return prev;
-      return diagnosisOptions[0] ?? '';
-    });
-    setMedicationPeriod(selectedPeriod);
-    setActiveShelf('medication');
-  }
-
   function closeShelf() {
     setActiveShelf(null);
     setInputValue('');
-    setMedicationName('');
-    setMedicationDose('');
   }
 
   async function handleSaveVital() {
@@ -207,37 +156,6 @@ export default function HomeScreen() {
     try {
       await addVital({ user_id: userId, type: activeVitalType, value: parseFloat(inputValue) });
       await refreshVitals();
-      closeShelf();
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleAddMedication() {
-    if (!userId) return;
-    const name = medicationName.trim();
-    const dose = medicationDose.trim();
-    const diagnosis = medicationDiagnosis.trim();
-    if (!name || !dose) return;
-    if (!diagnosisOptions.length || !diagnosis) return;
-
-    setSaving(true);
-    try {
-      await addMedication({
-        user_id: userId,
-        active: true,
-        data: {
-          name,
-          dosage: dose,
-          frequency: medicationPeriod,
-          start_date: getTodayDateString(),
-          end_date: null,
-          notes: `Diagnosis: ${diagnosis}`,
-        },
-      });
-      await refreshChecklist();
       closeShelf();
     } catch (error) {
       console.error(error);
@@ -458,16 +376,7 @@ export default function HomeScreen() {
 
           <View className="gap-3">
             <View className="flex-row items-center justify-between">
-              <Pressable onPress={openMedicationShelf}>
-                <Text className="text-lg font-semibold">Medication Checklist</Text>
-              </Pressable>
-              <Button
-                variant="outline"
-                size="icon"
-                className="rounded-full"
-                onPress={openMedicationShelf}>
-                <Icon as={PlusIcon} className="size-4" />
-              </Button>
+              <Text className="text-lg font-semibold">Medication Checklist</Text>
             </View>
 
             <View className="rounded-3xl border border-border bg-card p-4">
@@ -591,91 +500,7 @@ export default function HomeScreen() {
               </>
             ) : null}
 
-            {activeShelf === 'medication' ? (
-              <View className="gap-4">
-                <View className="gap-2">
-                  <Text className="text-sm text-muted-foreground">Medication name</Text>
-                  <Input
-                    value={medicationName}
-                    onChangeText={setMedicationName}
-                    placeholder="Metformin"
-                    autoFocus
-                  />
-                </View>
-                <View className="gap-2">
-                  <Text className="text-sm text-muted-foreground">Dose</Text>
-                  <Input
-                    value={medicationDose}
-                    onChangeText={setMedicationDose}
-                    placeholder="500 mg"
-                  />
-                </View>
-                <View className="gap-2">
-                  <Text className="text-sm text-muted-foreground">Period</Text>
-                  <View className="flex-row gap-2">
-                    {PERIODS.map((entry) => (
-                      <Pressable
-                        key={`shelf-${entry}`}
-                        onPress={() => setMedicationPeriod(entry)}
-                        className={`rounded-full border px-4 py-2 ${
-                          medicationPeriod === entry
-                            ? 'border-foreground bg-foreground'
-                            : 'border-border bg-muted'
-                        }`}>
-                        <Text
-                          className={`text-xs font-semibold ${
-                            medicationPeriod === entry ? 'text-background' : 'text-foreground'
-                          }`}>
-                          {entry}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </View>
-                <View className="gap-2">
-                  <Text className="text-sm text-muted-foreground">Diagnosis</Text>
-                  {diagnosisOptions.length === 0 ? (
-                    <Text className="text-xs text-muted-foreground">
-                      Add at least one doctor entry in Records to map this medication.
-                    </Text>
-                  ) : (
-                    <View className="flex-row flex-wrap gap-2">
-                      {diagnosisOptions.map((entry) => {
-                        const isSelected = medicationDiagnosis === entry;
-                        return (
-                          <Pressable
-                            key={`dx-${entry}`}
-                            onPress={() => setMedicationDiagnosis(entry)}
-                            className={`rounded-full border px-4 py-2 ${
-                              isSelected
-                                ? 'border-foreground bg-foreground'
-                                : 'border-border bg-muted'
-                            }`}>
-                            <Text
-                              className={`text-xs font-semibold ${
-                                isSelected ? 'text-background' : 'text-foreground'
-                              }`}>
-                              {entry}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-                <Button
-                  onPress={handleAddMedication}
-                  disabled={
-                    saving ||
-                    !medicationName.trim() ||
-                    !medicationDose.trim() ||
-                    !medicationDiagnosis.trim() ||
-                    diagnosisOptions.length === 0
-                  }>
-                  <Text>{saving ? 'Saving...' : 'Add medication'}</Text>
-                </Button>
-              </View>
-            ) : null}
+
           </View>
         </KeyboardAvoidingView>
       </Modal>

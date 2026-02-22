@@ -48,6 +48,14 @@ import {
   type LayoutChangeEvent,
   type NativeTouchEvent,
 } from 'react-native';
+import {
+  cancelAnimation,
+  useDerivedValue,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 // ── Skia imports (replaces react-native-svg) ───────────────────────────────
 import {
   Canvas,
@@ -179,7 +187,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   const cameraAnimRef = React.useRef<Animated.Value | null>(null);
   const cameraAnimListenerRef = React.useRef<string | null>(null);
   const moveRafRef = React.useRef<number | null>(null);
-  const pulseAnim = React.useRef(new Animated.Value(0)).current;
+  // ── Pulse animation on UI thread via Reanimated (no JS setState) ─────────
+  const pulseAnim = useSharedValue(0);
   const edgeFocusAnim = React.useRef(new Animated.Value(0)).current;
   const illnessFocusAnim = React.useRef(new Animated.Value(0)).current;
   const zoomRef = React.useRef(zoom);
@@ -188,8 +197,6 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   const tapStartRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
   // Ref wrapping onNodePress so onTouchEnd can call it without a forward-dependency
   const onNodePressRef = React.useRef<((node: GraphNode) => void) | null>(null);
-  // pulseValue drives the pulse ring radii/opacities as plain numbers (replaces AnimatedCircle)
-  const [pulseValue, setPulseValue] = React.useState(0);
 
   React.useEffect(() => {
     zoomRef.current = zoom;
@@ -298,18 +305,16 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   }, [edgeFocusAnim, illnessFocusAnim]);
 
   React.useEffect(() => {
-    // Drive pulseValue state so Skia circles re-render each frame
-    const listenerId = pulseAnim.addListener(({ value }) => setPulseValue(value));
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: false }),
-        Animated.timing(pulseAnim, { toValue: 0, duration: 1200, useNativeDriver: false }),
-      ])
+    // Pulse runs entirely on the UI thread — no JS re-renders on every frame
+    pulseAnim.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 1200 }),
+        withTiming(0, { duration: 1200 }),
+      ),
+      -1,
     );
-    loop.start();
     return () => {
-      loop.stop();
-      pulseAnim.removeListener(listenerId);
+      cancelAnimation(pulseAnim);
     };
   }, [pulseAnim]);
 
@@ -649,11 +654,15 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const patientNode = nodeMap.patient;
 
-  // ── Pulse ring values (state-driven, replaces AnimatedCircle) ─────────────
-  const pulseR1 = patientNode ? patientNode.r + 12 + (patientNode.r + 23 - (patientNode.r + 12)) * pulseValue : 0;
-  const pulseOp1 = 0.2 + (0.03 - 0.2) * pulseValue;
-  const pulseR2 = patientNode ? patientNode.r + 3 + (patientNode.r + 11 - (patientNode.r + 3)) * pulseValue : 0;
-  const pulseOp2 = 0.28 + (0.07 - 0.28) * pulseValue;
+  // ── Pulse ring values (UI-thread Reanimated DerivedValues, no JS renders) ─
+  const patientRShared = useSharedValue(patientNode?.r ?? 0);
+  React.useEffect(() => {
+    patientRShared.value = patientNode?.r ?? 0;
+  }, [patientNode?.r, patientRShared]);
+  const pulseR1 = useDerivedValue(() => patientRShared.value + 12 + 11 * pulseAnim.value);
+  const pulseOp1 = useDerivedValue(() => 0.2 - 0.17 * pulseAnim.value);
+  const pulseR2 = useDerivedValue(() => patientRShared.value + 3 + 8 * pulseAnim.value);
+  const pulseOp2 = useDerivedValue(() => 0.28 - 0.21 * pulseAnim.value);
 
   // Center-glow gradient colors (replaces SVG <Defs><RadialGradient>)
   const glowCenterColor = isDark ? 'rgba(15,46,42,0.34)' : `${theme.accent}47`;
@@ -681,9 +690,10 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           onResponderTerminate={onTouchEnd}>
 
           {/* ── Skia Canvas ──────────────────────────────────────────────── */}
-          {/* Camera transform: Skia applies transforms right-to-left, so    */}
-          {/*   [{scale}, {translateX}, {translateY}] becomes                */}
-          {/*   screen = scale * (graph - viewBoxMin)  ✓                     */}
+          {/* Camera transform replicates SVG viewBox semantics.            */}
+          {/* With RN/Skia transform arrays the LAST entry is applied first  */}
+          {/* to points, so [{scale:s},{tx:-vX},{ty:-vY}] computes:          */}
+          {/*   screen = s × (graph − viewBoxMin)  ✓                        */}
           <Canvas style={StyleSheet.absoluteFill}>
             <Group
               transform={[
@@ -889,21 +899,27 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             );
           })}
 
-          <View style={styles.zoomControls}>
-            <Pressable style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]} onPress={() => zoomBy(1.2)}>
-              <Text style={{ color: theme.foreground, fontWeight: '700' }}>+</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
-              onPress={() => zoomBy(1 / 1.2)}>
-              <Text style={{ color: theme.foreground, fontWeight: '700' }}>−</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
-              onPress={() => animateCamera(1, { x: 0, y: 0 }, 220)}>
-              <Text style={{ color: theme.foreground, fontWeight: '700' }}>Reset</Text>
-            </Pressable>
-          </View>
+        </View>
+
+        {/* Zoom controls sit OUTSIDE the touch-capturing canvasShell View  */}
+        {/* so that Pressable can claim the responder without the parent     */}
+        {/* shell (onStartShouldSetResponder=true) stealing the touch first. */}
+        <View style={styles.zoomControls}>
+          <Pressable
+            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
+            onPress={() => zoomBy(1.2)}>
+            <Text style={{ color: theme.foreground, fontWeight: '700' }}>+</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
+            onPress={() => zoomBy(1 / 1.2)}>
+            <Text style={{ color: theme.foreground, fontWeight: '700' }}>−</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
+            onPress={() => animateCamera(1, { x: 0, y: 0 }, 220)}>
+            <Text style={{ color: theme.foreground, fontWeight: '700' }}>Reset</Text>
+          </Pressable>
         </View>
       </View>
     </>
