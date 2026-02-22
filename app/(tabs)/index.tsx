@@ -4,7 +4,12 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useEmergencyData } from '@/lib/emergency-data-context';
 import { APP_FONTS } from '@/lib/fonts';
-import { addMedication, getMedicationChecklist, setMedicationTaken } from '@/lib/medical-records';
+import {
+  addMedication,
+  getDoctorVisits,
+  getMedicationChecklist,
+  setMedicationTaken,
+} from '@/lib/medical-records';
 import type {
   MedicationChecklistItem,
   MedicationChecklistPeriod,
@@ -91,6 +96,8 @@ export default function HomeScreen() {
   const [inputValue, setInputValue] = React.useState('');
   const [medicationName, setMedicationName] = React.useState('');
   const [medicationDose, setMedicationDose] = React.useState('');
+  const [medicationDiagnosis, setMedicationDiagnosis] = React.useState('');
+  const [diagnosisOptions, setDiagnosisOptions] = React.useState<string[]>([]);
   const [medicationPeriod, setMedicationPeriod] =
     React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [saving, setSaving] = React.useState(false);
@@ -119,10 +126,39 @@ export default function HomeScreen() {
     }
   }, [userId]);
 
+  const refreshDiagnosisOptions = React.useCallback(async () => {
+    if (!userId) {
+      setDiagnosisOptions([]);
+      setMedicationDiagnosis('');
+      return;
+    }
+
+    try {
+      const visits = await getDoctorVisits(userId);
+      const unique = new Set<string>();
+      for (const visit of visits) {
+        const diagnosis = visit.data.diagnosis?.trim();
+        if (diagnosis) unique.add(diagnosis);
+      }
+
+      const nextOptions = [...unique];
+      setDiagnosisOptions(nextOptions);
+      setMedicationDiagnosis((prev) => {
+        if (prev && nextOptions.includes(prev)) return prev;
+        return nextOptions[0] ?? '';
+      });
+    } catch (error) {
+      console.error(error);
+      setDiagnosisOptions([]);
+      setMedicationDiagnosis('');
+    }
+  }, [userId]);
+
   React.useEffect(() => {
     refreshVitals().catch(console.error);
     refreshChecklist().catch(console.error);
-  }, [refreshChecklist, refreshVitals]);
+    refreshDiagnosisOptions().catch(console.error);
+  }, [refreshChecklist, refreshDiagnosisOptions, refreshVitals]);
 
   React.useEffect(() => {
     setCurrentPeriod(getCurrentPeriod());
@@ -141,6 +177,10 @@ export default function HomeScreen() {
   function openMedicationShelf() {
     setMedicationName('');
     setMedicationDose('');
+    setMedicationDiagnosis((prev) => {
+      if (prev && diagnosisOptions.includes(prev)) return prev;
+      return diagnosisOptions[0] ?? '';
+    });
     setMedicationPeriod(selectedPeriod);
     setActiveShelf('medication');
   }
@@ -170,7 +210,9 @@ export default function HomeScreen() {
     if (!userId) return;
     const name = medicationName.trim();
     const dose = medicationDose.trim();
+    const diagnosis = medicationDiagnosis.trim();
     if (!name || !dose) return;
+    if (!diagnosisOptions.length || !diagnosis) return;
 
     setSaving(true);
     try {
@@ -183,7 +225,7 @@ export default function HomeScreen() {
           frequency: medicationPeriod,
           start_date: getTodayDateString(),
           end_date: null,
-          notes: '',
+          notes: `Diagnosis: ${diagnosis}`,
         },
       });
       await refreshChecklist();
@@ -581,9 +623,46 @@ export default function HomeScreen() {
                     ))}
                   </View>
                 </View>
+                <View className="gap-2">
+                  <Text className="text-sm text-muted-foreground">Diagnosis</Text>
+                  {diagnosisOptions.length === 0 ? (
+                    <Text className="text-xs text-muted-foreground">
+                      Add at least one doctor entry in Records to map this medication.
+                    </Text>
+                  ) : (
+                    <View className="flex-row flex-wrap gap-2">
+                      {diagnosisOptions.map((entry) => {
+                        const isSelected = medicationDiagnosis === entry;
+                        return (
+                          <Pressable
+                            key={`dx-${entry}`}
+                            onPress={() => setMedicationDiagnosis(entry)}
+                            className={`rounded-full border px-4 py-2 ${
+                              isSelected
+                                ? 'border-foreground bg-foreground'
+                                : 'border-border bg-muted'
+                            }`}>
+                            <Text
+                              className={`text-xs font-semibold ${
+                                isSelected ? 'text-background' : 'text-foreground'
+                              }`}>
+                              {entry}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
                 <Button
                   onPress={handleAddMedication}
-                  disabled={saving || !medicationName.trim() || !medicationDose.trim()}>
+                  disabled={
+                    saving ||
+                    !medicationName.trim() ||
+                    !medicationDose.trim() ||
+                    !medicationDiagnosis.trim() ||
+                    diagnosisOptions.length === 0
+                  }>
                   <Text>{saving ? 'Saving...' : 'Add medication'}</Text>
                 </Button>
               </View>

@@ -43,6 +43,11 @@ const inferMedicationInteraction = (notes: string, frequency: string) => {
   return text.includes('interaction') || text.includes('avoid with') || text.includes('contraind');
 };
 
+const extractMedicationDiagnosis = (notes: string) => {
+  const match = notes.match(/(?:^|\n)\s*diagnosis\s*:\s*(.+)\s*$/im);
+  return match?.[1]?.trim() || null;
+};
+
 export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> {
   const today = new Date().toISOString().slice(0, 10);
 
@@ -148,8 +153,22 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
 
   const illnessEntries = [...illnessMap.entries()];
 
-  const findBestIllnessForMedication = (medicationName: string) => {
-    const medName = medicationName.toLowerCase();
+  const findBestIllnessForMedication = (medication: (typeof medications)[number]) => {
+    const linkedDiagnosis = extractMedicationDiagnosis(medication.data.notes || '');
+    if (linkedDiagnosis) {
+      const exactKey = slugify(linkedDiagnosis);
+      if (illnessMap.has(exactKey)) return exactKey;
+
+      const linkedText = linkedDiagnosis.toLowerCase();
+      const fuzzyMatch = illnessEntries.find(([, bucket]) => {
+        const label = bucket.illness.label.toLowerCase();
+        return label === linkedText || label.includes(linkedText) || linkedText.includes(label);
+      });
+
+      if (fuzzyMatch) return fuzzyMatch[0];
+    }
+
+    const medName = medication.data.name.toLowerCase();
 
     for (const [illnessId, bucket] of illnessEntries) {
       for (const visit of visits) {
@@ -165,7 +184,7 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
   const medicationDetails: Record<string, DrawerMedDetails> = {};
 
   for (const medication of medications) {
-    const illnessId = findBestIllnessForMedication(medication.data.name);
+    const illnessId = findBestIllnessForMedication(medication);
     const bucket = illnessMap.get(illnessId);
     if (!bucket) continue;
 

@@ -125,7 +125,12 @@ export const MedDrawer = React.memo(function MedDrawer({
           </TouchableOpacity>
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.drawerBody} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={{ flex: 1, width: '100%' }}
+          contentContainerStyle={[styles.drawerBody, { paddingBottom: TAB_TOUCH_SAFE_SPACE + 20 }]}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator>
           {node.type === 'patient' ? (
             <>
               <DrawerRow label="Patient" value={patientName} isDark={isDark} />
@@ -215,11 +220,15 @@ const styles = StyleSheet.create({
   },
   drawer: {
     position: 'absolute',
-    left: 10,
-    right: 10,
-    maxHeight: '76%',
+    left: 0,
+    right: 0,
+    minHeight: '60%',
+    maxHeight: '86%',
     borderWidth: 1,
-    borderRadius: 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.22,
