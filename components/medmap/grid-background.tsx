@@ -1,4 +1,14 @@
-import { Circle, G, Line } from 'react-native-svg';
+/**
+ * GridBackground — Skia version
+ *
+ * Migration note: replaced react-native-svg <G>/<Line>/<Circle> with two
+ * merged Skia <Path> objects:
+ *  • linesPath  – all vertical + horizontal grid lines in one stroke path
+ *  • dotsPath   – all intersection dots in one fill path
+ * This collapses O(n²) SVG elements into 2 GPU draw calls.
+ */
+import * as React from 'react';
+import { Path, Skia } from '@shopify/react-native-skia';
 
 type Props = {
   isDark: boolean;
@@ -11,59 +21,54 @@ type Props = {
 
 export const GridBackground = ({ isDark, minX, minY, maxX, maxY, step }: Props) => {
   const lineColor = isDark ? '#ffffff' : '#0f172a';
+  const lineOpacity = isDark ? 0.06 : 0.05;
+  const dotOpacity = isDark ? 0.12 : 0.1;
+
   const startX = Math.floor(minX / step) * step;
   const endX = Math.ceil(maxX / step) * step;
   const startY = Math.floor(minY / step) * step;
   const endY = Math.ceil(maxY / step) * step;
 
-  const verticals: number[] = [];
-  for (let x = startX; x <= endX; x += step) {
-    verticals.push(x);
-  }
+  // Build a single path for all grid lines (Skia: one stroke draw call)
+  const linesPath = React.useMemo(() => {
+    const path = Skia.Path.Make();
+    for (let x = startX; x <= endX; x += step) {
+      path.moveTo(x, startY);
+      path.lineTo(x, endY);
+    }
+    for (let y = startY; y <= endY; y += step) {
+      path.moveTo(startX, y);
+      path.lineTo(endX, y);
+    }
+    return path;
+  }, [startX, endX, startY, endY, step]);
 
-  const horizontals: number[] = [];
-  for (let y = startY; y <= endY; y += step) {
-    horizontals.push(y);
-  }
+  // Build a single path for all intersection dots (Skia: one fill draw call)
+  const dotsPath = React.useMemo(() => {
+    const path = Skia.Path.Make();
+    for (let x = startX; x <= endX; x += step) {
+      for (let y = startY; y <= endY; y += step) {
+        path.addCircle(x, y, 0.9);
+      }
+    }
+    return path;
+  }, [startX, endX, startY, endY, step]);
 
   return (
-    <G>
-      {verticals.map((x, index) => (
-        <Line
-          key={`grid-v-${index}`}
-          x1={x}
-          y1={startY}
-          x2={x}
-          y2={endY}
-          stroke={lineColor}
-          strokeOpacity={isDark ? 0.06 : 0.05}
-          strokeWidth={0.6}
-        />
-      ))}
-      {horizontals.map((y, index) => (
-        <Line
-          key={`grid-h-${index}`}
-          x1={startX}
-          y1={y}
-          x2={endX}
-          y2={y}
-          stroke={lineColor}
-          strokeOpacity={isDark ? 0.06 : 0.05}
-          strokeWidth={0.6}
-        />
-      ))}
-      {verticals.map((x, col) =>
-        horizontals.map((y, row) => (
-          <Circle
-            key={`grid-dot-${col}-${row}`}
-            cx={x}
-            cy={y}
-            r={0.9}
-            fill={lineColor}
-            fillOpacity={isDark ? 0.12 : 0.1}
-          />
-        ))
-      )}
-    </G>
+    <>
+      <Path
+        path={linesPath}
+        color={lineColor}
+        style="stroke"
+        strokeWidth={0.6}
+        opacity={lineOpacity}
+      />
+      <Path
+        path={dotsPath}
+        color={lineColor}
+        style="fill"
+        opacity={dotOpacity}
+      />
+    </>
   );
 };

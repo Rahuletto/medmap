@@ -1,3 +1,33 @@
+/**
+ * GraphCanvas — @shopify/react-native-skia migration
+ *
+ * KEY DIFFERENCES FROM react-native-svg VERSION
+ * ─────────────────────────────────────────────
+ * • Root renderer: <Svg viewBox> → <Canvas> + camera <Group transform>
+ *   The viewBox camera is replicated via a Skia Group that applies
+ *   `[{scale: totalScale}, {translateX: -vbMinX}, {translateY: -vbMinY}]`
+ *   (Skia applies transforms right-to-left, matching SVG viewBox semantics).
+ *
+ * • Pulse animation: AnimatedCircle (Animated.createAnimatedComponent) is
+ *   removed. Instead the Animated.Value listener updates `pulseValue` state,
+ *   which is passed as plain numbers to Skia <Circle> props.
+ *
+ * • Node press detection: <G onPress> is gone (Skia has no SVG group events).
+ *   Tap detection is handled in onTouchEnd: a touch with ≤ 8 canvas-px
+ *   movement and ≤ 300 ms duration triggers a hit-test loop over visibleNodes
+ *   using `locationX / locationY` (view-local coords) → graph coords.
+ *
+ * • Text / emoji: Skia's <Text> requires loaded font assets; <Paragraph>
+ *   required for emoji. Simplest cross-platform solution: layer absolute-
+ *   positioned native <Text> views over the Skia canvas, positions computed
+ *   from graph → screen coordinate conversion.
+ *
+ * • Dashed edges: SVG strokeDasharray → Skia <Path> + <DashPathEffect> child.
+ *
+ * • Center glow: SVG <Defs><RadialGradient> → Skia <Rect><RadialGradient/></Rect>.
+ *
+ * • GridBackground: now returns Skia <Path> elements (see grid-background.tsx).
+ */
 import {
   buildGraph,
   CANVAS_H,
@@ -18,13 +48,27 @@ import {
   type LayoutChangeEvent,
   type NativeTouchEvent,
 } from 'react-native';
-import Svg, { Circle, Defs, G, Line, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
+// ── Skia imports (replaces react-native-svg) ───────────────────────────────
+import {
+  Canvas,
+  Circle,
+  DashPathEffect,
+  Group,
+  Path,
+  RadialGradient,
+  Rect,
+  vec,
+} from '@shopify/react-native-skia';
+// ── The Text overlay is a native component, not SVG/Skia ───────────────────
 import { Text } from '@/components/ui/text';
 import { GridBackground } from '@/components/medmap/grid-background';
 import type { FilterKey } from '@/components/medmap/filter-pills';
 
 const GRID_STEP = 30;
 const DEFAULT_ACCENT = '#14B8A6';
+// Tap detection threshold: max canvas-pixel movement to still count as a tap
+const TAP_MAX_MOVE_PX = 8;
+const TAP_MAX_MS = 300;
 
 type GestureMode = 'none' | 'pan' | 'pinch';
 
@@ -122,8 +166,6 @@ type Props = {
   onSelectNode: (node: GraphNode | null) => void;
 };
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-
 export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNode, onSelectNode }: Props) => {
   const [expandedIllnessId, setExpandedIllnessId] = React.useState<string | null>(null);
   const [zoom, setZoom] = React.useState(1);
@@ -142,6 +184,12 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   const illnessFocusAnim = React.useRef(new Animated.Value(0)).current;
   const zoomRef = React.useRef(zoom);
   const offsetRef = React.useRef(offset);
+  // Tap detection ref: records single-finger touch start for press detection
+  const tapStartRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
+  // Ref wrapping onNodePress so onTouchEnd can call it without a forward-dependency
+  const onNodePressRef = React.useRef<((node: GraphNode) => void) | null>(null);
+  // pulseValue drives the pulse ring radii/opacities as plain numbers (replaces AnimatedCircle)
+  const [pulseValue, setPulseValue] = React.useState(0);
 
   React.useEffect(() => {
     zoomRef.current = zoom;
@@ -250,6 +298,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   }, [edgeFocusAnim, illnessFocusAnim]);
 
   React.useEffect(() => {
+    // Drive pulseValue state so Skia circles re-render each frame
+    const listenerId = pulseAnim.addListener(({ value }) => setPulseValue(value));
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, { toValue: 1, duration: 1200, useNativeDriver: false }),
@@ -257,7 +307,10 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       ])
     );
     loop.start();
-    return () => loop.stop();
+    return () => {
+      loop.stop();
+      pulseAnim.removeListener(listenerId);
+    };
   }, [pulseAnim]);
 
   React.useEffect(() => {
@@ -393,6 +446,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       stopCameraAnimation();
       const touches = event.nativeEvent.touches;
       if (touches.length >= 2) {
+        tapStartRef.current = null; // cancel tap on multi-touch
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pinch',
@@ -405,6 +459,12 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       }
 
       if (touches.length === 1) {
+        // Record potential tap start (locationX/Y are view-local pixels)
+        tapStartRef.current = {
+          x: touches[0].locationX,
+          y: touches[0].locationY,
+          time: Date.now(),
+        };
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pan',
@@ -478,11 +538,47 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           cancelAnimationFrame(moveRafRef.current);
           moveRafRef.current = null;
         }
+
+        // ── Tap detection ──────────────────────────────────────────────────
+        // Convert the canvas-local tap position to graph coordinates using the
+        // current camera transform: graphPos = canvasPos / totalScale + vbMin
+        const tapStart = tapStartRef.current;
+        const changedTouch = event.nativeEvent.changedTouches?.[0];
+        if (tapStart && changedTouch) {
+          const elapsed = Date.now() - tapStart.time;
+          const endX = changedTouch.locationX;
+          const endY = changedTouch.locationY;
+          const moved = Math.hypot(endX - tapStart.x, endY - tapStart.y);
+
+          if (elapsed <= TAP_MAX_MS && moved <= TAP_MAX_MOVE_PX) {
+            // totalScale is the mapping: canvas px = totalScale * (graphCoord - vbMin)
+            const ts = (canvasSize.width / CANVAS_W) * zoomRef.current;
+            const graphX = endX / ts + (CX + offsetRef.current.x - CANVAS_W / (2 * zoomRef.current));
+            const graphY = endY / ts + (CANVAS_H / 2 + offsetRef.current.y - CANVAS_H / (2 * zoomRef.current));
+
+            // Hit-test every visible node (largest-r nodes checked first so
+            // medSub subnodes sitting inside illness rings still get priority)
+            let tapped: GraphNode | null = null;
+            let bestDist = Number.POSITIVE_INFINITY;
+            for (const node of visibleNodes) {
+              const dist = Math.hypot(graphX - node.x, graphY - node.y);
+              if (dist <= node.r + 6 && dist < bestDist) {
+                bestDist = dist;
+                tapped = node;
+              }
+            }
+            if (tapped) {
+              onNodePressRef.current?.(tapped);
+            }
+          }
+        }
+        tapStartRef.current = null;
         gestureRef.current = INITIAL_GESTURE;
         return;
       }
 
       if (touches.length === 1) {
+        tapStartRef.current = null; // multi → single transition: not a tap
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pan',
@@ -493,7 +589,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         };
       }
     },
-    [offset.x, offset.y]
+    [offset.x, offset.y, canvasSize.width, visibleNodes]
   );
 
   const onNodePress = React.useCallback(
@@ -510,8 +606,20 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     },
     [activeFilter, focusNode, onSelectNode]
   );
+  // Keep the ref in sync so onTouchEnd can call the latest closure without
+  // a forward-reference ordering problem
+  onNodePressRef.current = onNodePress;
 
   const graphBg = React.useMemo(() => (isDark ? '#06080e' : theme.card), [isDark, theme.card]);
+
+  // ── Camera maths ──────────────────────────────────────────────────────────
+  // totalScale maps graph units → Skia canvas pixels.
+  // canvas_px = totalScale * (graphCoord - viewBoxMin)
+  const totalScale = React.useMemo(
+    () => (canvasSize.width / CANVAS_W) * zoom,
+    [canvasSize.width, zoom]
+  );
+
   const viewBoxRect = React.useMemo(() => {
     const viewBoxW = CANVAS_W / zoom;
     const viewBoxH = CANVAS_H / zoom;
@@ -520,7 +628,14 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     return { minX, minY, width: viewBoxW, height: viewBoxH };
   }, [offset.x, offset.y, zoom]);
 
-  const viewBox = `${viewBoxRect.minX} ${viewBoxRect.minY} ${viewBoxRect.width} ${viewBoxRect.height}`;
+  // Convert graph coordinates to Skia canvas pixel coordinates (for overlays)
+  const toScreen = React.useCallback(
+    (gx: number, gy: number) => ({
+      sx: (gx - viewBoxRect.minX) * totalScale,
+      sy: (gy - viewBoxRect.minY) * totalScale,
+    }),
+    [viewBoxRect.minX, viewBoxRect.minY, totalScale]
+  );
 
   const gridBounds = React.useMemo(() => {
     const pad = GRID_STEP * 4;
@@ -533,6 +648,16 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   }, [graphBounds.maxX, graphBounds.maxY, graphBounds.minX, graphBounds.minY, viewBoxRect.height, viewBoxRect.minX, viewBoxRect.minY, viewBoxRect.width]);
 
   const patientNode = nodeMap.patient;
+
+  // ── Pulse ring values (state-driven, replaces AnimatedCircle) ─────────────
+  const pulseR1 = patientNode ? patientNode.r + 12 + (patientNode.r + 23 - (patientNode.r + 12)) * pulseValue : 0;
+  const pulseOp1 = 0.2 + (0.03 - 0.2) * pulseValue;
+  const pulseR2 = patientNode ? patientNode.r + 3 + (patientNode.r + 11 - (patientNode.r + 3)) * pulseValue : 0;
+  const pulseOp2 = 0.28 + (0.07 - 0.28) * pulseValue;
+
+  // Center-glow gradient colors (replaces SVG <Defs><RadialGradient>)
+  const glowCenterColor = isDark ? 'rgba(15,46,42,0.34)' : `${theme.accent}47`;
+  const glowEdgeColor = 'transparent';
 
   return (
     <>
@@ -554,125 +679,215 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           onResponderMove={onTouchMove}
           onResponderRelease={onTouchEnd}
           onResponderTerminate={onTouchEnd}>
-          <Svg width="100%" height="100%" viewBox={viewBox}>
-            <Defs>
-              <RadialGradient
-                id="medMapCenterGlow"
-                cx={patientNode?.x ?? CX}
-                cy={patientNode?.y ?? CY}
-                r={180}
-                gradientUnits="userSpaceOnUse">
-                <Stop offset="0%" stopColor={isDark ? '#0f2e2a' : `${theme.accent}26`} stopOpacity={isDark ? 0.34 : 0.28} />
-                <Stop offset="100%" stopColor={isDark ? '#06080e' : theme.card} stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
 
-            <Rect
-              x={gridBounds.minX}
-              y={gridBounds.minY}
-              width={Math.max(1, gridBounds.maxX - gridBounds.minX)}
-              height={Math.max(1, gridBounds.maxY - gridBounds.minY)}
-              fill="url(#medMapCenterGlow)"
-            />
+          {/* ── Skia Canvas ──────────────────────────────────────────────── */}
+          {/* Camera transform: Skia applies transforms right-to-left, so    */}
+          {/*   [{scale}, {translateX}, {translateY}] becomes                */}
+          {/*   screen = scale * (graph - viewBoxMin)  ✓                     */}
+          <Canvas style={StyleSheet.absoluteFill}>
+            <Group
+              transform={[
+                { scale: totalScale },
+                { translateX: -viewBoxRect.minX },
+                { translateY: -viewBoxRect.minY },
+              ]}>
 
-            <GridBackground
-              isDark={isDark}
-              minX={gridBounds.minX}
-              minY={gridBounds.minY}
-              maxX={gridBounds.maxX}
-              maxY={gridBounds.maxY}
-              step={GRID_STEP}
-            />
-
-            {allEdges.map((edge) => {
-              const fromNode = nodeMap[edge.from];
-              const toNode = nodeMap[edge.to];
-              if (!fromNode || !toNode) return null;
-
-              return (
-                <Line
-                  key={`${edge.from}-${edge.to}`}
-                  x1={fromNode.x}
-                  y1={fromNode.y}
-                  x2={toNode.x}
-                  y2={toNode.y}
-                  stroke={edge.warn ? theme.warn : isDark ? '#a1a1aa' : '#64748b'}
-                  strokeWidth={edge.sub ? 1.8 : 2.5}
-                  strokeDasharray={edge.sub ? '5 4' : undefined}
-                  strokeOpacity={
-                    !selectedNode
-                      ? 1
-                      : edge.from === selectedNode.id ||
-                          edge.to === selectedNode.id ||
-                          (selectedNode.parentId ? edge.from === selectedNode.parentId : false) ||
-                          (selectedNode.parentId ? edge.to === selectedNode.parentId : false)
-                        ? 1
-                        : 1 - edgeFocus * 0.72
-                  }
+              {/* Center radial glow (replaces SVG <Defs><RadialGradient>) */}
+              <Rect
+                x={gridBounds.minX}
+                y={gridBounds.minY}
+                width={Math.max(1, gridBounds.maxX - gridBounds.minX)}
+                height={Math.max(1, gridBounds.maxY - gridBounds.minY)}>
+                <RadialGradient
+                  c={vec(patientNode?.x ?? CX, patientNode?.y ?? CY)}
+                  r={180}
+                  colors={[glowCenterColor, glowEdgeColor]}
                 />
-              );
-            })}
+              </Rect>
 
-            {patientNode ? (
-              <>
-                <AnimatedCircle
-                  cx={patientNode.x}
-                  cy={patientNode.y}
-                  r={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [patientNode.r + 12, patientNode.r + 23] })}
-                  fill={patientNode.color ?? theme.accent}
-                  fillOpacity={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.03] })}
-                />
-                <AnimatedCircle
-                  cx={patientNode.x}
-                  cy={patientNode.y}
-                  r={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [patientNode.r + 3, patientNode.r + 11] })}
-                  fill={patientNode.color ?? theme.accent}
-                  fillOpacity={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.07] })}
-                />
-              </>
-            ) : null}
+              {/* Grid (Skia <Path> elements, see grid-background.tsx) */}
+              <GridBackground
+                isDark={isDark}
+                minX={gridBounds.minX}
+                minY={gridBounds.minY}
+                maxX={gridBounds.maxX}
+                maxY={gridBounds.maxY}
+                step={GRID_STEP}
+              />
 
-            {visibleNodes.map((node) => {
-              const isSelected = selectedNode?.id === node.id;
-              const fillColor = node.type === 'patient' ? (isDark ? '#07332a' : '#d1fae5') : node.color ?? theme.chart1;
-              const dynamicNodeRadius =
-                node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
-              const glowRadius = dynamicNodeRadius + (node.type === 'patient' ? 14 : isSelected ? 12 : 8);
-              const glowOpacity = node.type === 'patient' ? 0.26 : isSelected ? 0.24 : 0.12;
-              const strokeColor = node.type === 'patient' ? theme.accent : isSelected ? theme.foreground : theme.border;
+              {/* Edges */}
+              {allEdges.map((edge) => {
+                const fromNode = nodeMap[edge.from];
+                const toNode = nodeMap[edge.to];
+                if (!fromNode || !toNode) return null;
 
-              return (
-                <G key={node.id} onPress={() => onNodePress(node)}>
-                  <Circle cx={node.x} cy={node.y} r={glowRadius} fill={fillColor} fillOpacity={glowOpacity} />
-                  <Circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={dynamicNodeRadius}
-                    fill={fillColor}
-                    stroke={strokeColor}
-                    strokeWidth={2.2}
+                const edgeColor = edge.warn ? theme.warn : isDark ? '#a1a1aa' : '#64748b';
+                const edgeOpacity = !selectedNode
+                  ? 1
+                  : edge.from === selectedNode.id ||
+                      edge.to === selectedNode.id ||
+                      (selectedNode.parentId ? edge.from === selectedNode.parentId : false) ||
+                      (selectedNode.parentId ? edge.to === selectedNode.parentId : false)
+                    ? 1
+                    : 1 - edgeFocus * 0.72;
+
+                if (edge.sub) {
+                  // Dashed edge (sub-medication link): use Path + DashPathEffect
+                  return (
+                    <Path
+                      key={`${edge.from}-${edge.to}`}
+                      path={`M ${fromNode.x} ${fromNode.y} L ${toNode.x} ${toNode.y}`}
+                      style="stroke"
+                      strokeWidth={1.8}
+                      color={edgeColor}
+                      opacity={edgeOpacity}>
+                      <DashPathEffect intervals={[5, 4]} />
+                    </Path>
+                  );
+                }
+
+                // Solid edge
+                return (
+                  <Path
+                    key={`${edge.from}-${edge.to}`}
+                    path={`M ${fromNode.x} ${fromNode.y} L ${toNode.x} ${toNode.y}`}
+                    style="stroke"
+                    strokeWidth={2.5}
+                    color={edgeColor}
+                    opacity={edgeOpacity}
                   />
-                  <SvgText
-                    x={node.x}
-                    y={node.y + 5}
-                    fontSize={node.type === 'medSub' ? 13 : 16}
-                    textAnchor="middle"
-                    fill={isDark ? '#f4f4f5' : '#0f172a'}>
+                );
+              })}
+
+              {/* Patient pulse rings (state-driven, replaces AnimatedCircle) */}
+              {patientNode ? (
+                <>
+                  <Circle
+                    cx={patientNode.x}
+                    cy={patientNode.y}
+                    r={pulseR1}
+                    color={patientNode.color ?? theme.accent}
+                    opacity={pulseOp1}
+                  />
+                  <Circle
+                    cx={patientNode.x}
+                    cy={patientNode.y}
+                    r={pulseR2}
+                    color={patientNode.color ?? theme.accent}
+                    opacity={pulseOp2}
+                  />
+                </>
+              ) : null}
+
+              {/* Nodes (geometry only — labels/icons are in the native overlay below) */}
+              {visibleNodes.map((node) => {
+                const isSelected = selectedNode?.id === node.id;
+                const fillColor =
+                  node.type === 'patient' ? (isDark ? '#07332a' : '#d1fae5') : (node.color ?? theme.chart1);
+                const nodeR =
+                  node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
+                const glowR = nodeR + (node.type === 'patient' ? 14 : isSelected ? 12 : 8);
+                const glowOp = node.type === 'patient' ? 0.26 : isSelected ? 0.24 : 0.12;
+                const strokeColor =
+                  node.type === 'patient' ? theme.accent : isSelected ? theme.foreground : theme.border;
+
+                return (
+                  <Group key={node.id}>
+                    {/* Glow halo */}
+                    <Circle cx={node.x} cy={node.y} r={glowR} color={fillColor} opacity={glowOp} />
+                    {/* Main circle */}
+                    <Circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeR}
+                      color={fillColor}
+                      style="fill"
+                    />
+                    {/* Stroke ring — drawn as a separate stroke circle */}
+                    <Circle
+                      cx={node.x}
+                      cy={node.y}
+                      r={nodeR}
+                      color={strokeColor}
+                      style="stroke"
+                      strokeWidth={2.2}
+                    />
+                  </Group>
+                );
+              })}
+            </Group>
+          </Canvas>
+
+          {/* ── Native Text overlay ──────────────────────────────────────── */}
+          {/* Emoji icons + node labels are rendered as absolute-positioned  */}
+          {/* native Text views because Skia's Text requires font assets and  */}
+          {/* does not natively support emoji glyphs via system fonts.        */}
+          {visibleNodes.map((node) => {
+            const isSelected = selectedNode?.id === node.id;
+            const nodeR =
+              node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
+            const { sx, sy } = toScreen(node.x, node.y);
+            const iconSize = node.type === 'medSub' ? 13 : 16;
+            const labelSize = node.type === 'medSub' ? 9 : 11;
+            const labelFontWeight = node.type === 'illness' ? '700' : '500';
+            const labelColor = isDark ? '#e4e4e7' : '#0f172a';
+            const iconColor = isDark ? '#f4f4f5' : '#0f172a';
+            // Skia radius in canvas pixels for positioning the label below the circle
+            const nodeRpx = nodeR * totalScale;
+            // Fixed container size for centering — large enough for any emoji glyph
+            const iconBoxSize = iconSize * 2.4;
+
+            return (
+              <React.Fragment key={`overlay-${node.id}`}>
+                {/* Icon: fixed-size View whose center aligns with the node center.
+                    Using a View + alignItems/justifyContent instead of transform
+                    because emoji glyphs can be wider than their fontSize. */}
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: sx - iconBoxSize / 2,
+                    top: sy - iconBoxSize / 2,
+                    width: iconBoxSize,
+                    height: iconBoxSize,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Text
+                    style={{
+                      fontSize: iconSize,
+                      color: iconColor,
+                      includeFontPadding: false,
+                      textAlignVertical: 'center',
+                    }}>
                     {node.icon ?? '•'}
-                  </SvgText>
-                  <SvgText
-                    x={node.x}
-                    y={node.y + dynamicNodeRadius + 14}
-                    fontSize={node.type === 'medSub' ? 9 : 11}
-                    fontWeight={node.type === 'illness' ? '700' : '500'}
-                    textAnchor="middle"
-                    fill={isDark ? '#e4e4e7' : '#0f172a'}>
+                  </Text>
+                </View>
+                {/* Label: 80 px-wide View centered horizontally under the circle */}
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: sx - 40,
+                    top: sy + nodeRpx + 3,
+                    width: 80,
+                    alignItems: 'center',
+                  }}>
+                  <Text
+                    style={{
+                      fontSize: labelSize,
+                      fontWeight: labelFontWeight,
+                      color: labelColor,
+                      textAlign: 'center',
+                      includeFontPadding: false,
+                    }}
+                    numberOfLines={2}>
                     {node.label}
-                  </SvgText>
-                </G>
-              );
-            })}
-          </Svg>
+                  </Text>
+                </View>
+              </React.Fragment>
+            );
+          })}
 
           <View style={styles.zoomControls}>
             <Pressable style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]} onPress={() => zoomBy(1.2)}>
@@ -703,7 +918,13 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     paddingHorizontal: 4,
   },
-  canvasShell: { borderWidth: 1, borderRadius: 14, overflow: 'hidden', alignSelf: 'center' },
+  canvasShell: {
+    borderWidth: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+    alignSelf: 'center',
+    // 'relative' is the default; native Text overlays use position: 'absolute'
+  },
   zoomControls: {
     position: 'absolute',
     top: 10,
@@ -719,5 +940,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Absolute-positioned native Text layer over the Skia canvas.
+  // Used for emoji icons and node labels because Skia requires font assets
+  // and does not support system emoji rendering out of the box.
+  overlayText: {
+    position: 'absolute',
+    textAlign: 'center',
+    includeFontPadding: false,
+    backgroundColor: 'transparent',
   },
 });
