@@ -29,6 +29,7 @@ SAFETY:
 - Keep responses concise. Be warm and clear.
 
 PATIENT RECORDS:
+
 ${userContext}`;
 }
 

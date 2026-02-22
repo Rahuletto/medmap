@@ -85,5 +85,6 @@ export default function ChatbotScreen() {
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
+
   );
 }

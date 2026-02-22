@@ -40,6 +40,6 @@ export function useChat() {
       setIsLoading(false);
     }
   }, [messages, isLoading, userContext]);
-
   return { messages, isLoading, sendMessage };
+
 }

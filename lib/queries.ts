@@ -52,5 +52,6 @@ ${
       ).join('\n')
     : 'No visits recorded'
 }
+
 `.trim();
 }
