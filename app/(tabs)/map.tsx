@@ -7,6 +7,7 @@ import { useMedMapData } from '@/hooks/use-medmap-data';
 import type { GraphNode } from '@/lib/graph-layout';
 import { THEME } from '@/lib/theme';
 import { useClerk } from '@clerk/clerk-expo';
+import { useFocusEffect } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -23,6 +24,13 @@ export default function MapScreen() {
   const { payload, loading, error, refetch } = useMedMapData();
   const [selectedNode, setSelectedNode] = React.useState<GraphNode | null>(null);
   const [activeFilter, setActiveFilter] = React.useState<FilterKey>('all');
+
+  useFocusEffect(
+    React.useCallback(() => {
+      void refetch();
+      return undefined;
+    }, [refetch])
+  );
 
   const filteredIllnesses = React.useMemo(() => {
     switch (activeFilter) {

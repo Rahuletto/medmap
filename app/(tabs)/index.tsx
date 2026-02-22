@@ -18,7 +18,7 @@ import type {
 } from '@/lib/types';
 import { addVital, getLatestVitals } from '@/lib/vitals';
 import { useUser } from '@clerk/clerk-expo';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   CalendarClockIcon,
   ChartNoAxesCombinedIcon,
@@ -159,6 +159,15 @@ export default function HomeScreen() {
     refreshChecklist().catch(console.error);
     refreshDiagnosisOptions().catch(console.error);
   }, [refreshChecklist, refreshDiagnosisOptions, refreshVitals]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      void refreshVitals();
+      void refreshChecklist();
+      void refreshDiagnosisOptions();
+      return undefined;
+    }, [refreshChecklist, refreshDiagnosisOptions, refreshVitals])
+  );
 
   React.useEffect(() => {
     setCurrentPeriod(getCurrentPeriod());
