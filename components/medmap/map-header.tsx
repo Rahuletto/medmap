@@ -10,6 +10,8 @@ type Props = {
   mutedForeground: string;
   border: string;
   card: string;
+  accent: string;
+  accentForeground: string;
   onSignOut?: () => void;
 };
 
@@ -21,6 +23,8 @@ export const MapHeader = ({
   mutedForeground,
   border,
   card,
+  accent,
+  accentForeground,
   onSignOut,
 }: Props) => {
   const initials = patientName
@@ -38,8 +42,8 @@ export const MapHeader = ({
       </View>
 
       <View style={styles.rightCluster}>
-        <View style={styles.avatarCircle}>
-          <Text style={styles.avatarText}>{initials || 'P'}</Text>
+        <View style={[styles.avatarCircle, { backgroundColor: accent }]}>
+          <Text style={[styles.avatarText, { color: accentForeground }]}>{initials || 'P'}</Text>
         </View>
         {onSignOut ? (
           <Pressable style={[styles.signOutButton, { borderColor: border }]} onPress={onSignOut}>
@@ -80,12 +84,10 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#00C9A7',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    color: '#05211B',
     fontWeight: '800',
     fontSize: 11,
   },

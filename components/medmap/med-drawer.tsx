@@ -4,17 +4,19 @@ import type { GraphNode } from '@/lib/graph-layout';
 import type { DrawerIllnessDetails, DrawerMedDetails } from '@/lib/medmap/types';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 const TAB_TOUCH_SAFE_SPACE = 84;
-const ACCENT = '#00C9A7';
-const WARN = '#FF4757';
+const DEFAULT_ACCENT = '#14B8A6';
+const DEFAULT_WARN = '#DC2626';
 
 type Props = {
   node: GraphNode | null;
   patientName: string;
   illnessDetails: Record<string, DrawerIllnessDetails>;
   medicationDetails: Record<string, DrawerMedDetails>;
+  accent?: string;
+  warnColor?: string;
   visible: boolean;
   onClose: () => void;
 };
@@ -48,16 +50,25 @@ const DrawerRow = React.memo(function DrawerRow({
   value,
   isDark,
   warn,
+  warnColor,
 }: {
   label: string;
   value: string;
   isDark: boolean;
   warn?: boolean;
+  warnColor?: string;
 }) {
+  const resolvedWarnColor = warnColor ?? DEFAULT_WARN;
+
   return (
     <View style={[styles.row, { backgroundColor: isDark ? '#ffffff06' : '#f8fafc' }]}>
       <Text style={{ color: isDark ? '#ffffff70' : '#64748b', fontSize: 11 }}>{label}</Text>
-      <Text style={{ color: warn ? WARN : isDark ? '#e4e4e7' : '#1e293b', flexShrink: 1, textAlign: 'right' }}>
+      <Text
+        style={{
+          color: warn ? resolvedWarnColor : isDark ? '#e4e4e7' : '#1e293b',
+          flexShrink: 1,
+          textAlign: 'right',
+        }}>
         {value}
       </Text>
     </View>
@@ -69,6 +80,8 @@ export const MedDrawer = React.memo(function MedDrawer({
   patientName,
   illnessDetails,
   medicationDetails,
+  accent,
+  warnColor,
   visible,
   onClose,
 }: Props) {
@@ -89,7 +102,8 @@ export const MedDrawer = React.memo(function MedDrawer({
 
   if (!node || !visible) return null;
 
-  const nodeColor = node.color ?? ACCENT;
+  const nodeColor = node.color ?? accent ?? DEFAULT_ACCENT;
+  const warn = warnColor ?? DEFAULT_WARN;
   const illnessInfo = node.type === 'illness' ? illnessDetails[node.id] : undefined;
   const medId = node.type === 'medSub' ? node.id.split('::')[1] : null;
   const medInfo = medId ? medicationDetails[medId] : undefined;
@@ -182,6 +196,7 @@ export const MedDrawer = React.memo(function MedDrawer({
                 value={medInfo.adherence}
                 isDark={isDark}
                 warn={medInfo.adherence !== 'Taken today'}
+                warnColor={warn}
               />
               <DrawerRow label="Notes" value={medInfo.notes} isDark={isDark} />
 
@@ -201,8 +216,8 @@ export const MedDrawer = React.memo(function MedDrawer({
               </View>
 
               {medInfo.interaction ? (
-                <View style={styles.warnPill}>
-                  <Text style={{ color: WARN, fontWeight: '700' }}>⚠️ Potential interaction in notes</Text>
+                <View style={[styles.warnPill, { backgroundColor: `${warn}1A` }]}>
+                  <Text style={{ color: warn, fontWeight: '700' }}>⚠️ Potential interaction in notes</Text>
                 </View>
               ) : null}
             </>

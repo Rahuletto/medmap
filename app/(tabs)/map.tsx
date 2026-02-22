@@ -12,13 +12,13 @@ import * as React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const ACCENT = '#00C9A7';
-
 export default function MapScreen() {
   const { signOut } = useClerk();
   const { colorScheme } = useColorScheme();
   const theme = THEME[colorScheme === 'dark' ? 'dark' : 'light'];
   const isDark = colorScheme === 'dark';
+  const accent = isDark ? '#14B8A6' : '#0F766E';
+  const warnColor = isDark ? '#FB7185' : '#DC2626';
 
   const { payload, loading, error, refetch } = useMedMapData();
   const [selectedNode, setSelectedNode] = React.useState<GraphNode | null>(null);
@@ -45,7 +45,7 @@ export default function MapScreen() {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
         <View style={styles.center}>
-          <ActivityIndicator color={ACCENT} size="large" />
+          <ActivityIndicator color={accent} size="large" />
           <Text style={[styles.loadingText, { color: theme.mutedForeground }]}>Loading MedMap…</Text>
         </View>
       </SafeAreaView>
@@ -75,6 +75,8 @@ export default function MapScreen() {
         mutedForeground={theme.mutedForeground}
         border={theme.border}
         card={theme.card}
+        accent={accent}
+        accentForeground={isDark ? '#05211B' : '#ECFEFF'}
         onSignOut={() => void signOut()}
       />
 
@@ -84,7 +86,7 @@ export default function MapScreen() {
         foreground={theme.foreground}
         mutedForeground={theme.mutedForeground}
         border={theme.border}
-        accent={ACCENT}
+        accent={accent}
       />
 
       {!payload.hasData ? (
@@ -107,6 +109,8 @@ export default function MapScreen() {
             card: theme.card,
             foreground: theme.foreground,
             chart1: theme.chart1,
+            accent,
+            warn: warnColor,
           }}
           isDark={isDark}
         />
@@ -117,6 +121,8 @@ export default function MapScreen() {
         patientName={payload.patientName}
         illnessDetails={payload.illnessDetails}
         medicationDetails={payload.medicationDetails}
+        accent={accent}
+        warnColor={warnColor}
         visible={Boolean(selectedNode)}
         onClose={() => setSelectedNode(null)}
       />

@@ -23,9 +23,8 @@ import { Text } from '@/components/ui/text';
 import { GridBackground } from '@/components/medmap/grid-background';
 import type { FilterKey } from '@/components/medmap/filter-pills';
 
-const ACCENT = '#00C9A7';
-const WARN = '#FF4757';
 const GRID_STEP = 30;
+const DEFAULT_ACCENT = '#14B8A6';
 
 type GestureMode = 'none' | 'pan' | 'pinch';
 
@@ -101,7 +100,7 @@ const buildOutwardMedSubNodes = (illnessNode: GraphNode): GraphNode[] => {
       r: 16,
       label: med.name,
       icon: '💊',
-      color: illnessNode.color ?? ACCENT,
+      color: illnessNode.color ?? DEFAULT_ACCENT,
       medFull: med,
     };
   });
@@ -116,6 +115,8 @@ type Props = {
     card: string;
     foreground: string;
     chart1: string;
+    accent: string;
+    warn: string;
   };
   selectedNode: GraphNode | null;
   onSelectNode: (node: GraphNode | null) => void;
@@ -510,7 +511,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     [activeFilter, focusNode, onSelectNode]
   );
 
-  const graphBg = React.useMemo(() => (isDark ? '#06080e' : '#f8fafc'), [isDark]);
+  const graphBg = React.useMemo(() => (isDark ? '#06080e' : theme.card), [isDark, theme.card]);
   const viewBoxRect = React.useMemo(() => {
     const viewBoxW = CANVAS_W / zoom;
     const viewBoxH = CANVAS_H / zoom;
@@ -561,8 +562,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 cy={patientNode?.y ?? CY}
                 r={180}
                 gradientUnits="userSpaceOnUse">
-                <Stop offset="0%" stopColor={isDark ? '#0f2e2a' : '#ccfbf1'} stopOpacity={isDark ? 0.34 : 0.3} />
-                <Stop offset="100%" stopColor={isDark ? '#06080e' : '#f8fafc'} stopOpacity={0} />
+                <Stop offset="0%" stopColor={isDark ? '#0f2e2a' : `${theme.accent}26`} stopOpacity={isDark ? 0.34 : 0.28} />
+                <Stop offset="100%" stopColor={isDark ? '#06080e' : theme.card} stopOpacity={0} />
               </RadialGradient>
             </Defs>
 
@@ -595,7 +596,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                   y1={fromNode.y}
                   x2={toNode.x}
                   y2={toNode.y}
-                  stroke={edge.warn ? WARN : isDark ? '#a1a1aa' : '#64748b'}
+                  stroke={edge.warn ? theme.warn : isDark ? '#a1a1aa' : '#64748b'}
                   strokeWidth={edge.sub ? 1.8 : 2.5}
                   strokeDasharray={edge.sub ? '5 4' : undefined}
                   strokeOpacity={
@@ -618,14 +619,14 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                   cx={patientNode.x}
                   cy={patientNode.y}
                   r={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [patientNode.r + 12, patientNode.r + 23] })}
-                  fill={patientNode.color ?? ACCENT}
+                  fill={patientNode.color ?? theme.accent}
                   fillOpacity={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.03] })}
                 />
                 <AnimatedCircle
                   cx={patientNode.x}
                   cy={patientNode.y}
                   r={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [patientNode.r + 3, patientNode.r + 11] })}
-                  fill={patientNode.color ?? ACCENT}
+                  fill={patientNode.color ?? theme.accent}
                   fillOpacity={pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.28, 0.07] })}
                 />
               </>
@@ -638,7 +639,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
               const glowRadius = dynamicNodeRadius + (node.type === 'patient' ? 14 : isSelected ? 12 : 8);
               const glowOpacity = node.type === 'patient' ? 0.26 : isSelected ? 0.24 : 0.12;
-              const strokeColor = node.type === 'patient' ? ACCENT : isSelected ? '#ffffff' : theme.border;
+              const strokeColor = node.type === 'patient' ? theme.accent : isSelected ? theme.foreground : theme.border;
 
               return (
                 <G key={node.id} onPress={() => onNodePress(node)}>
