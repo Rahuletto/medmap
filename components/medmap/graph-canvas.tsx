@@ -41,6 +41,7 @@ import {
 import * as React from 'react';
 import {
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -48,14 +49,9 @@ import {
   type LayoutChangeEvent,
   type NativeTouchEvent,
 } from 'react-native';
-import {
-  cancelAnimation,
-  useDerivedValue,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import { BlurView } from 'expo-blur';
+import { Maximize } from 'lucide-react-native';
+import {} from 'react-native-reanimated';
 // ── Skia imports (replaces react-native-svg) ───────────────────────────────
 import {
   Canvas,
@@ -63,9 +59,6 @@ import {
   DashPathEffect,
   Group,
   Path,
-  RadialGradient,
-  Rect,
-  vec,
 } from '@shopify/react-native-skia';
 // ── The Text overlay is a native component, not SVG/Skia ───────────────────
 import { Text } from '@/components/ui/text';
@@ -73,10 +66,14 @@ import { GridBackground } from '@/components/medmap/grid-background';
 import type { FilterKey } from '@/components/medmap/filter-pills';
 
 const GRID_STEP = 30;
-const DEFAULT_ACCENT = '#14B8A6';
+const DEFAULT_ACCENT = '#E5E7EB';
 // Tap detection threshold: max canvas-pixel movement to still count as a tap
 const TAP_MAX_MOVE_PX = 8;
 const TAP_MAX_MS = 300;
+const ELASTIC_FACTOR = 0.28;
+const INERTIA_FRICTION = 0.9;
+const INERTIA_STOP_VELOCITY = 0.012;
+const BOUNCE_DAMPING = 0.72;
 
 type GestureMode = 'none' | 'pan' | 'pinch';
 
@@ -88,6 +85,13 @@ type GestureState = {
   startOffsetY: number;
   startDist: number;
   startZoom: number;
+};
+
+type OffsetBounds = {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 };
 
 const INITIAL_GESTURE: GestureState = {
@@ -187,12 +191,13 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   const cameraAnimRef = React.useRef<Animated.Value | null>(null);
   const cameraAnimListenerRef = React.useRef<string | null>(null);
   const moveRafRef = React.useRef<number | null>(null);
-  // ── Pulse animation on UI thread via Reanimated (no JS setState) ─────────
-  const pulseAnim = useSharedValue(0);
+  const inertiaRafRef = React.useRef<number | null>(null);
   const edgeFocusAnim = React.useRef(new Animated.Value(0)).current;
   const illnessFocusAnim = React.useRef(new Animated.Value(0)).current;
   const zoomRef = React.useRef(zoom);
   const offsetRef = React.useRef(offset);
+  const velocityRef = React.useRef({ x: 0, y: 0 });
+  const lastPanSampleRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
   // Tap detection ref: records single-finger touch start for press detection
   const tapStartRef = React.useRef<{ x: number; y: number; time: number } | null>(null);
   // Ref wrapping onNodePress so onTouchEnd can call it without a forward-dependency
@@ -286,14 +291,22 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     cameraAnimListenerRef.current = null;
   }, []);
 
+  const stopInertia = React.useCallback(() => {
+    if (inertiaRafRef.current != null) {
+      cancelAnimationFrame(inertiaRafRef.current);
+      inertiaRafRef.current = null;
+    }
+  }, []);
+
   React.useEffect(() => {
     return () => {
       if (moveRafRef.current != null) {
         cancelAnimationFrame(moveRafRef.current);
       }
+      stopInertia();
       stopCameraAnimation();
     };
-  }, [stopCameraAnimation]);
+  }, [stopCameraAnimation, stopInertia]);
 
   React.useEffect(() => {
     const edgeId = edgeFocusAnim.addListener(({ value }) => setEdgeFocus(value));
@@ -303,20 +316,6 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       illnessFocusAnim.removeListener(illnessId);
     };
   }, [edgeFocusAnim, illnessFocusAnim]);
-
-  React.useEffect(() => {
-    // Pulse runs entirely on the UI thread — no JS re-renders on every frame
-    pulseAnim.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1200 }),
-        withTiming(0, { duration: 1200 }),
-      ),
-      -1,
-    );
-    return () => {
-      cancelAnimation(pulseAnim);
-    };
-  }, [pulseAnim]);
 
   React.useEffect(() => {
     Animated.timing(edgeFocusAnim, {
@@ -332,8 +331,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     }).start();
   }, [edgeFocusAnim, illnessFocusAnim, selectedNode]);
 
-  const clampOffset = React.useCallback(
-    (candidate: { x: number; y: number }, currentZoom: number) => {
+  const getOffsetBounds = React.useCallback(
+    (currentZoom: number): OffsetBounds => {
       const viewW = CANVAS_W / currentZoom;
       const viewH = CANVAS_H / currentZoom;
 
@@ -342,24 +341,54 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       const minCenterY = graphBounds.minY + viewH / 2;
       const maxCenterY = graphBounds.maxY - viewH / 2;
 
-      const desiredCenterX = CX + candidate.x;
-      const desiredCenterY = CANVAS_H / 2 + candidate.y;
-
-      const clampedCenterX =
-        minCenterX > maxCenterX
-          ? (graphBounds.minX + graphBounds.maxX) / 2
-          : clamp(desiredCenterX, minCenterX, maxCenterX);
-      const clampedCenterY =
+      const minOffsetX =
+        minCenterX > maxCenterX ? (graphBounds.minX + graphBounds.maxX) / 2 - CX : minCenterX - CX;
+      const maxOffsetX =
+        minCenterX > maxCenterX ? (graphBounds.minX + graphBounds.maxX) / 2 - CX : maxCenterX - CX;
+      const minOffsetY =
         minCenterY > maxCenterY
-          ? (graphBounds.minY + graphBounds.maxY) / 2
-          : clamp(desiredCenterY, minCenterY, maxCenterY);
+          ? (graphBounds.minY + graphBounds.maxY) / 2 - CANVAS_H / 2
+          : minCenterY - CANVAS_H / 2;
+      const maxOffsetY =
+        minCenterY > maxCenterY
+          ? (graphBounds.minY + graphBounds.maxY) / 2 - CANVAS_H / 2
+          : maxCenterY - CANVAS_H / 2;
 
       return {
-        x: clampedCenterX - CX,
-        y: clampedCenterY - CANVAS_H / 2,
+        minX: minOffsetX,
+        maxX: maxOffsetX,
+        minY: minOffsetY,
+        maxY: maxOffsetY,
       };
     },
     [graphBounds.maxX, graphBounds.maxY, graphBounds.minX, graphBounds.minY]
+  );
+
+  const clampOffset = React.useCallback(
+    (candidate: { x: number; y: number }, currentZoom: number) => {
+      const bounds = getOffsetBounds(currentZoom);
+      return {
+        x: clamp(candidate.x, bounds.minX, bounds.maxX),
+        y: clamp(candidate.y, bounds.minY, bounds.maxY),
+      };
+    },
+    [getOffsetBounds]
+  );
+
+  const elasticOffset = React.useCallback(
+    (candidate: { x: number; y: number }, currentZoom: number) => {
+      const bounds = getOffsetBounds(currentZoom);
+      const applyElastic = (value: number, min: number, max: number) => {
+        if (value < min) return min - (min - value) * ELASTIC_FACTOR;
+        if (value > max) return max + (value - max) * ELASTIC_FACTOR;
+        return value;
+      };
+      return {
+        x: applyElastic(candidate.x, bounds.minX, bounds.maxX),
+        y: applyElastic(candidate.y, bounds.minY, bounds.maxY),
+      };
+    },
+    [getOffsetBounds]
   );
 
   React.useEffect(() => {
@@ -421,6 +450,78 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     [animateCamera, clampOffset, selectedNode]
   );
 
+  const startInertia = React.useCallback(() => {
+    stopInertia();
+
+    const hasVelocity =
+      Math.abs(velocityRef.current.x) > INERTIA_STOP_VELOCITY ||
+      Math.abs(velocityRef.current.y) > INERTIA_STOP_VELOCITY;
+    if (!hasVelocity) {
+      const boundedOffset = clampOffset(offsetRef.current, zoomRef.current);
+      if (
+        Math.abs(boundedOffset.x - offsetRef.current.x) > 0.001 ||
+        Math.abs(boundedOffset.y - offsetRef.current.y) > 0.001
+      ) {
+        animateCamera(zoomRef.current, boundedOffset, 220);
+      }
+      return;
+    }
+
+    let vx = velocityRef.current.x;
+    let vy = velocityRef.current.y;
+    let lastAt = Date.now();
+
+    const step = () => {
+      const now = Date.now();
+      const dt = clamp(now - lastAt, 8, 34);
+      lastAt = now;
+      const frameRatio = dt / 16;
+
+      vx *= Math.pow(INERTIA_FRICTION, frameRatio);
+      vy *= Math.pow(INERTIA_FRICTION, frameRatio);
+
+      const bounds = getOffsetBounds(zoomRef.current);
+      let insideBounds = true;
+
+      setOffset((current) => {
+        const candidate = {
+          x: current.x - vx * frameRatio,
+          y: current.y - vy * frameRatio,
+        };
+
+        if (candidate.x < bounds.minX || candidate.x > bounds.maxX) {
+          insideBounds = false;
+          vx *= BOUNCE_DAMPING;
+        }
+        if (candidate.y < bounds.minY || candidate.y > bounds.maxY) {
+          insideBounds = false;
+          vy *= BOUNCE_DAMPING;
+        }
+
+        return elasticOffset(candidate, zoomRef.current);
+      });
+
+      const slowEnough =
+        Math.abs(vx) <= INERTIA_STOP_VELOCITY && Math.abs(vy) <= INERTIA_STOP_VELOCITY;
+
+      if (slowEnough && insideBounds) {
+        inertiaRafRef.current = null;
+        const boundedOffset = clampOffset(offsetRef.current, zoomRef.current);
+        if (
+          Math.abs(boundedOffset.x - offsetRef.current.x) > 0.001 ||
+          Math.abs(boundedOffset.y - offsetRef.current.y) > 0.001
+        ) {
+          animateCamera(zoomRef.current, boundedOffset, 220);
+        }
+        return;
+      }
+
+      inertiaRafRef.current = requestAnimationFrame(step);
+    };
+
+    inertiaRafRef.current = requestAnimationFrame(step);
+  }, [animateCamera, clampOffset, elasticOffset, getOffsetBounds, stopInertia]);
+
   const onCanvasSectionLayout = React.useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     const maxW = Math.max(width - 8, 260);
@@ -448,9 +549,12 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const onTouchStart = React.useCallback(
     (event: GestureResponderEvent) => {
+      stopInertia();
       stopCameraAnimation();
       const touches = event.nativeEvent.touches;
       if (touches.length >= 2) {
+        velocityRef.current = { x: 0, y: 0 };
+        lastPanSampleRef.current = null;
         tapStartRef.current = null; // cancel tap on multi-touch
         gestureRef.current = {
           ...gestureRef.current,
@@ -478,9 +582,11 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           startOffsetX: offset.x,
           startOffsetY: offset.y,
         };
+        velocityRef.current = { x: 0, y: 0 };
+        lastPanSampleRef.current = { x: offset.x, y: offset.y, time: Date.now() };
       }
     },
-    [offset.x, offset.y, stopCameraAnimation, zoom]
+    [offset.x, offset.y, stopCameraAnimation, stopInertia, zoom]
   );
 
   const onTouchMove = React.useCallback(
@@ -520,7 +626,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           y: current.startOffsetY - dy * unitsPerPxY,
         };
 
-        const nextOffset = clampOffset(candidate, zoom);
+        const nextOffset = elasticOffset(candidate, zoom);
 
         if (moveRafRef.current != null) {
           cancelAnimationFrame(moveRafRef.current);
@@ -528,17 +634,32 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
         moveRafRef.current = requestAnimationFrame(() => {
           setOffset(nextOffset);
+          const now = Date.now();
+          const last = lastPanSampleRef.current;
+          if (last) {
+            const dt = Math.max(now - last.time, 1);
+            const nextVelocity = {
+              x: (nextOffset.x - last.x) / dt,
+              y: (nextOffset.y - last.y) / dt,
+            };
+            velocityRef.current = {
+              x: velocityRef.current.x * 0.3 + nextVelocity.x * 0.7,
+              y: velocityRef.current.y * 0.3 + nextVelocity.y * 0.7,
+            };
+          }
+          lastPanSampleRef.current = { x: nextOffset.x, y: nextOffset.y, time: now };
           moveRafRef.current = null;
         });
       }
     },
-    [canvasLayout.height, canvasLayout.width, clampOffset, zoom]
+    [canvasLayout.height, canvasLayout.width, clampOffset, elasticOffset, zoom]
   );
 
   const onTouchEnd = React.useCallback(
     (event: GestureResponderEvent) => {
       const touches = event.nativeEvent.touches;
       if (touches.length === 0) {
+        const wasPan = gestureRef.current.mode === 'pan';
         if (moveRafRef.current != null) {
           cancelAnimationFrame(moveRafRef.current);
           moveRafRef.current = null;
@@ -549,6 +670,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         // current camera transform: graphPos = canvasPos / totalScale + vbMin
         const tapStart = tapStartRef.current;
         const changedTouch = event.nativeEvent.changedTouches?.[0];
+        let handledTap = false;
         if (tapStart && changedTouch) {
           const elapsed = Date.now() - tapStart.time;
           const endX = changedTouch.locationX;
@@ -574,11 +696,18 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             }
             if (tapped) {
               onNodePressRef.current?.(tapped);
+              handledTap = true;
             }
           }
         }
         tapStartRef.current = null;
+        lastPanSampleRef.current = null;
         gestureRef.current = INITIAL_GESTURE;
+        if (wasPan && !handledTap) {
+          startInertia();
+        } else {
+          velocityRef.current = { x: 0, y: 0 };
+        }
         return;
       }
 
@@ -592,9 +721,11 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           startOffsetX: offset.x,
           startOffsetY: offset.y,
         };
+        velocityRef.current = { x: 0, y: 0 };
+        lastPanSampleRef.current = { x: offset.x, y: offset.y, time: Date.now() };
       }
     },
-    [offset.x, offset.y, canvasSize.width, visibleNodes]
+    [offset.x, offset.y, canvasSize.width, startInertia, visibleNodes]
   );
 
   const onNodePress = React.useCallback(
@@ -615,7 +746,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   // a forward-reference ordering problem
   onNodePressRef.current = onNodePress;
 
-  const graphBg = React.useMemo(() => (isDark ? '#06080e' : theme.card), [isDark, theme.card]);
+  const graphBg = React.useMemo(() => (isDark ? '#111114' : theme.card), [isDark, theme.card]);
 
   // ── Camera maths ──────────────────────────────────────────────────────────
   // totalScale maps graph units → Skia canvas pixels.
@@ -654,19 +785,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const patientNode = nodeMap.patient;
 
-  // ── Pulse ring values (UI-thread Reanimated DerivedValues, no JS renders) ─
-  const patientRShared = useSharedValue(patientNode?.r ?? 0);
-  React.useEffect(() => {
-    patientRShared.value = patientNode?.r ?? 0;
-  }, [patientNode?.r, patientRShared]);
-  const pulseR1 = useDerivedValue(() => patientRShared.value + 12 + 11 * pulseAnim.value);
-  const pulseOp1 = useDerivedValue(() => 0.2 - 0.17 * pulseAnim.value);
-  const pulseR2 = useDerivedValue(() => patientRShared.value + 3 + 8 * pulseAnim.value);
-  const pulseOp2 = useDerivedValue(() => 0.28 - 0.21 * pulseAnim.value);
 
-  // Center-glow gradient colors (replaces SVG <Defs><RadialGradient>)
-  const glowCenterColor = isDark ? 'rgba(15,46,42,0.34)' : `${theme.accent}47`;
-  const glowEdgeColor = 'transparent';
 
   return (
     <>
@@ -701,19 +820,6 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 { translateX: -viewBoxRect.minX },
                 { translateY: -viewBoxRect.minY },
               ]}>
-
-              {/* Center radial glow (replaces SVG <Defs><RadialGradient>) */}
-              <Rect
-                x={gridBounds.minX}
-                y={gridBounds.minY}
-                width={Math.max(1, gridBounds.maxX - gridBounds.minX)}
-                height={Math.max(1, gridBounds.maxY - gridBounds.minY)}>
-                <RadialGradient
-                  c={vec(patientNode?.x ?? CX, patientNode?.y ?? CY)}
-                  r={180}
-                  colors={[glowCenterColor, glowEdgeColor]}
-                />
-              </Rect>
 
               {/* Grid (Skia <Path> elements, see grid-background.tsx) */}
               <GridBackground
@@ -769,43 +875,28 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 );
               })}
 
-              {/* Patient pulse rings (state-driven, replaces AnimatedCircle) */}
-              {patientNode ? (
-                <>
-                  <Circle
-                    cx={patientNode.x}
-                    cy={patientNode.y}
-                    r={pulseR1}
-                    color={patientNode.color ?? theme.accent}
-                    opacity={pulseOp1}
-                  />
-                  <Circle
-                    cx={patientNode.x}
-                    cy={patientNode.y}
-                    r={pulseR2}
-                    color={patientNode.color ?? theme.accent}
-                    opacity={pulseOp2}
-                  />
-                </>
-              ) : null}
-
               {/* Nodes (geometry only — labels/icons are in the native overlay below) */}
               {visibleNodes.map((node) => {
                 const isSelected = selectedNode?.id === node.id;
                 const fillColor =
-                  node.type === 'patient' ? (isDark ? '#07332a' : '#d1fae5') : (node.color ?? theme.chart1);
+                  node.type === 'patient'
+                    ? isDark
+                      ? '#18181B'
+                      : '#F4F4F5'
+                    : (node.color ?? '#E5E7EB');
                 const nodeR =
                   node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
-                const glowR = nodeR + (node.type === 'patient' ? 14 : isSelected ? 12 : 8);
-                const glowOp = node.type === 'patient' ? 0.26 : isSelected ? 0.24 : 0.12;
                 const strokeColor =
-                  node.type === 'patient' ? theme.accent : isSelected ? theme.foreground : theme.border;
+                  node.type === 'patient'
+                    ? isDark
+                      ? '#D4D4D8'
+                      : '#52525B'
+                    : isSelected
+                      ? theme.foreground
+                      : theme.border;
 
                 return (
                   <Group key={node.id}>
-                    {/* Glow halo */}
-                    <Circle cx={node.x} cy={node.y} r={glowR} color={fillColor} opacity={glowOp} />
-                    {/* Main circle */}
                     <Circle
                       cx={node.x}
                       cy={node.y}
@@ -813,7 +904,6 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                       color={fillColor}
                       style="fill"
                     />
-                    {/* Stroke ring — drawn as a separate stroke circle */}
                     <Circle
                       cx={node.x}
                       cy={node.y}
@@ -842,6 +932,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             const labelFontWeight = node.type === 'illness' ? '700' : '500';
             const labelColor = isDark ? '#e4e4e7' : '#0f172a';
             const iconColor = isDark ? '#f4f4f5' : '#0f172a';
+            const labelWidth = node.type === 'illness' ? 116 : 88;
             // Skia radius in canvas pixels for positioning the label below the circle
             const nodeRpx = nodeR * totalScale;
             // Fixed container size for centering — large enough for any emoji glyph
@@ -878,14 +969,15 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                   pointerEvents="none"
                   style={{
                     position: 'absolute',
-                    left: sx - 40,
+                    left: sx - labelWidth / 2,
                     top: sy + nodeRpx + 3,
-                    width: 80,
+                    width: labelWidth,
                     alignItems: 'center',
                   }}>
                   <Text
                     style={{
                       fontSize: labelSize,
+                      lineHeight: Math.round(labelSize * 1.18),
                       fontWeight: labelFontWeight,
                       color: labelColor,
                       textAlign: 'center',
@@ -901,25 +993,24 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
         </View>
 
-        {/* Zoom controls sit OUTSIDE the touch-capturing canvasShell View  */}
-        {/* so that Pressable can claim the responder without the parent     */}
-        {/* shell (onStartShouldSetResponder=true) stealing the touch first. */}
         <View style={styles.zoomControls}>
-          <Pressable
-            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
-            onPress={() => zoomBy(1.2)}>
-            <Text style={{ color: theme.foreground, fontWeight: '700' }}>+</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
-            onPress={() => zoomBy(1 / 1.2)}>
-            <Text style={{ color: theme.foreground, fontWeight: '700' }}>−</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.zoomBtn, { borderColor: theme.border, backgroundColor: theme.card }]}
-            onPress={() => animateCamera(1, { x: 0, y: 0 }, 220)}>
-            <Text style={{ color: theme.foreground, fontWeight: '700' }}>Reset</Text>
-          </Pressable>
+          <BlurView
+            intensity={60}
+            tint={isDark ? 'dark' : 'light'}
+            experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : 'none'}
+            style={[styles.zoomPill, { borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]}>
+            <Pressable style={styles.zoomBtn} onPress={() => zoomBy(1 / 1.2)}>
+              <Text style={{ color: theme.foreground, fontSize: 18, fontWeight: '500' }}>−</Text>
+            </Pressable>
+            <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
+            <Pressable style={styles.zoomBtn} onPress={() => animateCamera(1, { x: 0, y: 0 }, 220)}>
+              <Maximize size={14} color={theme.foreground} strokeWidth={2.2} />
+            </Pressable>
+            <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
+            <Pressable style={styles.zoomBtn} onPress={() => zoomBy(1.2)}>
+              <Text style={{ color: theme.foreground, fontSize: 18, fontWeight: '500' }}>+</Text>
+            </Pressable>
+          </BlurView>
         </View>
       </View>
     </>
@@ -945,17 +1036,22 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    flexDirection: 'column',
-    gap: 6,
+  },
+  zoomPill: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   zoomBtn: {
-    minWidth: 56,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    width: 38,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  zoomDivider: {
+    width: 1,
+    height: '100%',
   },
   // Absolute-positioned native Text layer over the Skia canvas.
   // Used for emoji icons and node labels because Skia requires font assets

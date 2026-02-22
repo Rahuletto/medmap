@@ -40,6 +40,40 @@ function isMissingPhoneColumnError(error: unknown) {
   return message.includes('phone_number');
 }
 
+function toAadharDigits(value: string | null | undefined) {
+  return (value ?? '').replace(/\D/g, '').slice(0, 12);
+}
+
+function formatAadharFromDigits(digits: string) {
+  const p1 = digits.slice(0, 4);
+  const p2 = digits.slice(4, 8);
+  const p3 = digits.slice(8, 12);
+  return [p1, p2, p3].join('-');
+}
+
+function createPlaceholderAadhar(userId: string) {
+  let seed = 0;
+  for (let index = 0; index < userId.length; index += 1) {
+    seed = (seed * 33 + userId.charCodeAt(index)) % 1000000000;
+  }
+
+  const digits = Array.from({ length: 12 }, (_, index) => {
+    seed = (seed * 1664525 + 1013904223 + index) % 1000000000;
+    return String(seed % 10);
+  }).join('');
+
+  const safeDigits = digits.startsWith('0') ? `9${digits.slice(1)}` : digits;
+  return formatAadharFromDigits(safeDigits);
+}
+
+function resolveAadharNumber(userId: string, value: string | null | undefined) {
+  const digits = toAadharDigits(value);
+  if (digits.length === 12) {
+    return formatAadharFromDigits(digits);
+  }
+  return createPlaceholderAadhar(userId);
+}
+
 // ── Profile ──
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -78,7 +112,7 @@ export async function upsertProfile(
   const payload = {
     user_id: userId,
     full_name: profileData.full_name?.trim() ?? '',
-    aadhar_number: profileData.aadhar_number?.trim() ?? '',
+    aadhar_number: resolveAadharNumber(userId, profileData.aadhar_number),
     phone_number: profileData.phone_number?.trim() ?? null,
     address: profileData.address?.trim() ?? null,
     blood_group: bloodGroup,

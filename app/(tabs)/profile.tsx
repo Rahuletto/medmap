@@ -87,7 +87,6 @@ export default function ProfileScreen() {
     try {
       await upsertProfile(user.id, bloodGroup, {
         full_name: fullName.trim() || null,
-        aadhar_number: profile?.data.aadhar_number ?? null,
         phone_number: phoneNumber.trim() || null,
         address: address.trim() || null,
         allergies: splitCsv(allergiesText),
@@ -140,7 +139,6 @@ export default function ProfileScreen() {
               </Button>
             </View>
             <DetailRow label="Full Name" value={userName} />
-            <DetailRow label="Aadhar Number" value={profile?.data.aadhar_number ?? 'Not set'} />
             <DetailRow label="Blood Group" value={profile?.blood_group ?? 'Not set'} />
             <DetailRow
               label="Height"

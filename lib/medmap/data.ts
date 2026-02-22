@@ -32,10 +32,10 @@ const mapDiagnosisIcon = (diagnosis: string) => {
 
 const mapIllnessColor = (diagnosis: string) => {
   const text = diagnosis.toLowerCase();
-  if (text.includes('heart') || text.includes('cardio') || text.includes('hypert')) return '#E11D48';
-  if (text.includes('diabet') || text.includes('metabolic') || text.includes('obesity')) return '#D97706';
-  if (text.includes('lipid') || text.includes('cholesterol') || text.includes('ldl')) return '#2563EB';
-  return '#0F766E';
+  if (text.includes('heart') || text.includes('cardio') || text.includes('hypert')) return '#E5E7EB';
+  if (text.includes('diabet') || text.includes('metabolic') || text.includes('obesity')) return '#E2E8F0';
+  if (text.includes('lipid') || text.includes('cholesterol') || text.includes('ldl')) return '#E4E4E7';
+  return '#F1F5F9';
 };
 
 const inferMedicationInteraction = (notes: string, frequency: string) => {

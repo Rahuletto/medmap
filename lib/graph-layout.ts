@@ -49,7 +49,7 @@ export interface GraphData {
   edges: GraphEdge[];
 }
 
-const ILLNESS_COLORS = ['#FF7675', '#A78BFA', '#22D3EE', '#F59E0B', '#34D399', '#F472B6'];
+const ILLNESS_COLORS = ['#E5E7EB', '#E2E8F0', '#E5E5E5', '#F1F5F9', '#E4E4E7', '#F3F4F6'];
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
@@ -68,10 +68,10 @@ export function buildGraph(illnesses: MedMapIllness[]): GraphData {
     type: 'patient',
     x: CX,
     y: CY,
-    r: 32,
+    r: 22,
     label: 'Patient',
     icon: '👤',
-    color: '#00C9A7',
+    color: '#F5F5F5',
   };
 
   if (!illnesses.length) {
@@ -130,7 +130,7 @@ export function getMedSubNodes(illnessNode: GraphNode): GraphNode[] {
       r: 14,
       label: med.name,
       icon: '💊',
-      color: illnessNode.color ?? '#00C9A7',
+      color: illnessNode.color ?? '#E5E7EB',
       medFull: med,
     };
   });

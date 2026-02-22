@@ -25,7 +25,14 @@ const OPTIONS: FilterOption[] = [
   { key: 'critical', label: 'Critical' },
 ];
 
-export const FilterPills = ({ active, onChange, foreground, mutedForeground, border, accent }: Props) => {
+export const FilterPills = ({
+  active,
+  onChange,
+  foreground,
+  mutedForeground,
+  border,
+  accent,
+}: Props) => {
   const anim = React.useRef<Record<FilterKey, Animated.Value>>({
     all: new Animated.Value(active === 'all' ? 1 : 0),
     conditions: new Animated.Value(active === 'conditions' ? 1 : 0),
@@ -50,8 +57,7 @@ export const FilterPills = ({ active, onChange, foreground, mutedForeground, bor
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.content}
         decelerationRate="fast"
-        snapToAlignment="start"
-      >
+        snapToAlignment="start">
         {OPTIONS.map((option) => {
           const bg = anim[option.key].interpolate({
             inputRange: [0, 1],
@@ -70,14 +76,14 @@ export const FilterPills = ({ active, onChange, foreground, mutedForeground, bor
             <Pressable key={option.key} onPress={() => onChange(option.key)}>
               <Animated.View style={[styles.pill, { backgroundColor: bg, borderColor: bd }]}>
                 <Animated.Text
+                  className={'font-semibold'}
                   style={[
                     styles.label,
                     {
                       color: option.key === active ? foreground : mutedForeground,
                       opacity: textOpacity,
                     },
-                  ]}
-                >
+                  ]}>
                   {option.label}
                 </Animated.Text>
               </Animated.View>
@@ -109,7 +115,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 12,
-    fontWeight: '700',
     letterSpacing: 0.2,
   },
 });

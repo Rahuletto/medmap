@@ -7,7 +7,6 @@ import { Text } from '@/components/ui/text';
 import { useMedMapData } from '@/hooks/use-medmap-data';
 import type { GraphNode } from '@/lib/graph-layout';
 import { THEME } from '@/lib/theme';
-import { useClerk } from '@clerk/clerk-expo';
 import { useFocusEffect } from 'expo-router';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
@@ -15,11 +14,10 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function MapScreen() {
-  const { signOut } = useClerk();
   const { colorScheme } = useColorScheme();
   const theme = THEME[colorScheme === 'dark' ? 'dark' : 'light'];
   const isDark = colorScheme === 'dark';
-  const accent = isDark ? '#14B8A6' : '#0F766E';
+  const accent = '#FF4F4F';
   const warnColor = isDark ? '#FB7185' : '#DC2626';
 
   const { payload, loading, error, refetch } = useMedMapData();
@@ -46,7 +44,9 @@ export default function MapScreen() {
       case 'medications':
         return payload.illnesses.filter((illness) => illness.medications.length > 0);
       case 'critical':
-        return payload.illnesses.filter((illness) => illness.medications.some((med) => med.interaction));
+        return payload.illnesses.filter((illness) =>
+          illness.medications.some((med) => med.interaction)
+        );
       case 'conditions':
       case 'all':
       default:
@@ -60,10 +60,14 @@ export default function MapScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
+      <SafeAreaView
+        style={[styles.safeArea, { backgroundColor: theme.background }]}
+        edges={['top']}>
         <View style={styles.center}>
           <ActivityIndicator color={accent} size="large" />
-          <Text style={[styles.loadingText, { color: theme.mutedForeground }]}>Loading MedMap…</Text>
+          <Text style={[styles.loadingText, { color: theme.mutedForeground }]}>
+            Loading MedMap…
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -71,10 +75,14 @@ export default function MapScreen() {
 
   if (error) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
+      <SafeAreaView
+        style={[styles.safeArea, { backgroundColor: theme.background }]}
+        edges={['top']}>
         <View style={styles.center}>
           <Text style={[styles.errorText, { color: theme.destructive }]}>{error}</Text>
-          <Pressable style={[styles.retryButton, { borderColor: theme.border }]} onPress={() => void refetch()}>
+          <Pressable
+            style={[styles.retryButton, { borderColor: theme.border }]}
+            onPress={() => void refetch()}>
             <Text style={{ color: theme.foreground }}>Retry</Text>
           </Pressable>
         </View>
@@ -84,18 +92,7 @@ export default function MapScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.background }]} edges={['top']}>
-      <MapHeader
-        title="Med Graph"
-        subtitle={`${payload.patientName} • Illness • Medication`}
-        patientName={payload.patientName}
-        foreground={theme.foreground}
-        mutedForeground={theme.mutedForeground}
-        border={theme.border}
-        card={theme.card}
-        accent={accent}
-        accentForeground={isDark ? '#05211B' : '#ECFEFF'}
-        onSignOut={() => void signOut()}
-      />
+      <MapHeader title="Med Graph" foreground={theme.foreground} border={theme.border} />
 
       <FilterPills
         active={activeFilter}
@@ -150,7 +147,13 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 20 },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+  },
   loadingText: { fontSize: 13 },
   errorText: { textAlign: 'center' },
   retryButton: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 },

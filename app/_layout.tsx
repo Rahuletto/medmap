@@ -81,9 +81,7 @@ function AppStack({
   isSignedIn: boolean | undefined;
 }) {
   const { profile, loading, loaded, profileError } = useEmergencyData();
-  const hasRequiredProfileData = Boolean(
-    profile?.data.full_name?.trim() && profile?.data.aadhar_number?.trim()
-  );
+  const hasRequiredProfileData = Boolean(profile?.data.full_name?.trim());
   const needsOnboarding = isSignedIn ? loaded && !profileError && !hasRequiredProfileData : false;
 
   if (isSignedIn && loading) {

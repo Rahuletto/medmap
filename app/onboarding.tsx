@@ -45,7 +45,7 @@ const STEP_CONTENT: Record<
 > = {
   1: {
     title: 'Personal Details',
-    description: 'Full name and Aadhar number are required.',
+    description: 'Full name and phone number are required.',
   },
   2: {
     title: 'Blood Group',
@@ -75,18 +75,6 @@ function createContact(): EmergencyContactDraft {
 
 function cleanListItems(items: string[]) {
   return items.map((item) => item.trim()).filter(Boolean);
-}
-
-function toAadharDigits(value: string) {
-  return value.replace(/\D/g, '').slice(0, 12);
-}
-
-function formatAadhar(value: string) {
-  const digits = toAadharDigits(value);
-  const p1 = digits.slice(0, 4);
-  const p2 = digits.slice(4, 8);
-  const p3 = digits.slice(8, 12);
-  return [p1, p2, p3].filter(Boolean).join('-');
 }
 
 function normalizeContact(contact: EmergencyContactDraft): EmergencyContactDraft {
@@ -122,7 +110,6 @@ export default function OnboardingScreen() {
   const [saving, setSaving] = React.useState(false);
 
   const [fullName, setFullName] = React.useState('');
-  const [aadharNumber, setAadharNumber] = React.useState('');
   const [phoneNumber, setPhoneNumber] = React.useState('');
   const [address, setAddress] = React.useState('');
   const [bloodGroup, setBloodGroup] = React.useState<BloodGroup | null>(null);
@@ -154,7 +141,6 @@ export default function OnboardingScreen() {
 
     if (profile) {
       setFullName(profile.data.full_name ?? user?.fullName ?? '');
-      setAadharNumber(profile.data.aadhar_number ?? '');
       setPhoneNumber(profile.data.phone_number ?? user?.phoneNumbers?.[0]?.phoneNumber ?? '');
       setAddress(profile.data.address ?? '');
       setBloodGroup(profile.blood_group ?? null);
@@ -233,9 +219,7 @@ export default function OnboardingScreen() {
 
   function isStepValid(targetStep: Step) {
     if (targetStep === 1) {
-      return Boolean(
-        fullName.trim() && toAadharDigits(aadharNumber).length === 12 && phoneNumber.trim()
-      );
+      return Boolean(fullName.trim() && phoneNumber.trim());
     }
     if (targetStep === 2) return Boolean(bloodGroup);
     if (targetStep === 5) {
@@ -256,7 +240,7 @@ export default function OnboardingScreen() {
 
   async function finishOnboarding() {
     if (!user?.id) return;
-    if (!fullName.trim() || toAadharDigits(aadharNumber).length !== 12 || !phoneNumber.trim()) return;
+    if (!fullName.trim() || !phoneNumber.trim()) return;
     if (!hasValidContact()) return;
     if (!heightCm || !weightKg) return;
 
@@ -272,7 +256,6 @@ export default function OnboardingScreen() {
 
       await upsertProfile(user.id, bloodGroup, {
         full_name: fullName.trim(),
-        aadhar_number: formatAadhar(aadharNumber),
         phone_number: phoneNumber.trim(),
         address: address.trim() || null,
         allergies: cleanedAllergies,
@@ -329,11 +312,9 @@ export default function OnboardingScreen() {
           {step === 1 ? (
             <PersonalDetailsStep
               fullName={fullName}
-              aadharNumber={aadharNumber}
               phoneNumber={phoneNumber}
               address={address}
               onChangeFullName={setFullName}
-              onChangeAadharNumber={setAadharNumber}
               onChangePhoneNumber={setPhoneNumber}
               onChangeAddress={setAddress}
             />
@@ -423,109 +404,22 @@ export default function OnboardingScreen() {
 
 function PersonalDetailsStep({
   fullName,
-  aadharNumber,
   phoneNumber,
   address,
   onChangeFullName,
-  onChangeAadharNumber,
   onChangePhoneNumber,
   onChangeAddress,
 }: {
   fullName: string;
-  aadharNumber: string;
   phoneNumber: string;
   address: string;
   onChangeFullName: (value: string) => void;
-  onChangeAadharNumber: (value: string) => void;
   onChangePhoneNumber: (value: string) => void;
   onChangeAddress: (value: string) => void;
 }) {
-  const aadharRef1 = React.useRef<TextInput>(null);
-  const aadharRef2 = React.useRef<TextInput>(null);
-  const aadharRef3 = React.useRef<TextInput>(null);
-  const aadharDigits = toAadharDigits(aadharNumber);
-  const aadharChunks = [
-    aadharDigits.slice(0, 4),
-    aadharDigits.slice(4, 8),
-    aadharDigits.slice(8, 12),
-  ];
-  const refs = [aadharRef1, aadharRef2, aadharRef3] as const;
-
-  function setDigits(nextDigits: string) {
-    onChangeAadharNumber(toAadharDigits(nextDigits));
-  }
-
-  function handleChunkChange(index: number, value: string) {
-    const digits = toAadharDigits(value);
-
-    if (digits.length > 4) {
-      const merged = [...aadharChunks];
-      const concatenated = (aadharChunks.join('') + digits).slice(0, 12);
-      merged[0] = concatenated.slice(0, 4);
-      merged[1] = concatenated.slice(4, 8);
-      merged[2] = concatenated.slice(8, 12);
-      setDigits(merged.join(''));
-      const focusIndex = Math.min(Math.floor(concatenated.length / 4), 2);
-      refs[focusIndex].current?.focus();
-      return;
-    }
-
-    const next = [...aadharChunks];
-    next[index] = digits;
-    setDigits(next.join(''));
-
-    if (digits.length === 4 && index < 2) {
-      refs[index + 1].current?.focus();
-    }
-  }
-
-  function handleChunkKeyPress(index: number, e: { nativeEvent: { key: string } }) {
-    if (e.nativeEvent.key === 'Backspace' && !aadharChunks[index] && index > 0) {
-      refs[index - 1].current?.focus();
-    }
-  }
-
   return (
     <View className="gap-3">
       <Input value={fullName} onChangeText={onChangeFullName} placeholder="Full name" />
-
-      <View className="gap-1.5">
-        <Text className="text-xs text-muted-foreground">Aadhar Number</Text>
-        <View className="">
-          <View className="flex-row items-center justify-between gap-2">
-            <Input
-              ref={aadharRef1}
-              value={aadharChunks[0]}
-              onChangeText={(value) => handleChunkChange(0, value)}
-              onKeyPress={(e) => handleChunkKeyPress(0, e)}
-              keyboardType="number-pad"
-              maxLength={4}
-              placeholder="XXXX"
-              className="flex-1 rounded-l-2xl rounded-r-md bg-background text-center font-mono"
-            />
-            <Input
-              ref={aadharRef2}
-              value={aadharChunks[1]}
-              onChangeText={(value) => handleChunkChange(1, value)}
-              onKeyPress={(e) => handleChunkKeyPress(1, e)}
-              keyboardType="number-pad"
-              maxLength={4}
-              placeholder="XXXX"
-              className="flex-1 rounded-md bg-background text-center font-mono"
-            />
-            <Input
-              ref={aadharRef3}
-              value={aadharChunks[2]}
-              onChangeText={(value) => handleChunkChange(2, value)}
-              onKeyPress={(e) => handleChunkKeyPress(2, e)}
-              keyboardType="number-pad"
-              maxLength={4}
-              placeholder="XXXX"
-              className="flex-1 rounded-l-md rounded-r-2xl bg-background text-center font-mono"
-            />
-          </View>
-        </View>
-      </View>
 
       <Input
         value={phoneNumber}
