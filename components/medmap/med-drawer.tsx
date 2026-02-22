@@ -1,4 +1,5 @@
 import { Text } from '@/components/ui/text';
+import { NodeIcon } from '@/components/medmap/node-icon';
 import { THEME } from '@/lib/theme';
 import type { GraphNode } from '@/lib/graph-layout';
 import type { DrawerIllnessDetails, DrawerMedDetails } from '@/lib/medmap/types';
@@ -116,7 +117,12 @@ export const MedDrawer = React.memo(function MedDrawer({
   const nodeColor = node.color ?? accent ?? DEFAULT_ACCENT;
   const warn = warnColor ?? DEFAULT_WARN;
   const illnessInfo = node.type === 'illness' ? illnessDetails[node.id] : undefined;
-  const medId = node.type === 'medSub' ? node.id.split('::')[1] : null;
+  const medId =
+    node.type === 'medication'
+      ? node.id.startsWith('medication:')
+        ? node.id.replace(/^medication:/, '')
+        : node.medFull?.id ?? null
+      : null;
   const medInfo = medId ? medicationDetails[medId] : undefined;
 
   return (
@@ -137,7 +143,7 @@ export const MedDrawer = React.memo(function MedDrawer({
 
         <View style={[styles.drawerHeader, { borderBottomColor: isDark ? '#ffffff10' : theme.border }]}> 
           <View style={[styles.iconBox, { borderColor: `${nodeColor}55`, backgroundColor: `${nodeColor}1f` }]}>
-            <Text style={styles.iconText}>{node.icon ?? '💊'}</Text>
+            <NodeIcon icon={node.icon} size={18} color={nodeColor} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.drawerTitle, { color: nodeColor }]}>{node.label}</Text>
@@ -159,7 +165,11 @@ export const MedDrawer = React.memo(function MedDrawer({
           {node.type === 'patient' ? (
             <>
               <DrawerRow label="Patient" value={patientName} isDark={isDark} />
-              <DrawerRow label="Graph role" value="Root node connected to all illnesses" isDark={isDark} />
+              <DrawerRow
+                label="Graph role"
+                value="Root node connected to conditions, medicines, and doctors"
+                isDark={isDark}
+              />
             </>
           ) : null}
 
@@ -187,7 +197,37 @@ export const MedDrawer = React.memo(function MedDrawer({
             </>
           ) : null}
 
-          {node.type === 'medSub' && medInfo ? (
+          {node.type === 'doctor' ? (
+            <>
+              <DrawerRow
+                label="Doctor"
+                value={node.doctorFull?.name || node.label.replace(/^Dr\.\s*/i, '')}
+                isDark={isDark}
+              />
+              <DrawerRow
+                label="Specialty"
+                value={node.doctorFull?.specialty || node.sub || 'General'}
+                isDark={isDark}
+              />
+              <DrawerRow
+                label="Mapped conditions"
+                value={String(node.doctorFull?.illnessLabels.length ?? 0)}
+                isDark={isDark}
+              />
+              {(node.doctorFull?.illnessLabels ?? []).map((illness) => (
+                <View
+                  key={illness}
+                  style={[
+                    styles.medCard,
+                    { borderColor: `${nodeColor}40`, backgroundColor: isDark ? '#ffffff06' : '#f8fafc' },
+                  ]}>
+                  <Text style={[styles.medName, { color: nodeColor }]}>{illness}</Text>
+                </View>
+              ))}
+            </>
+          ) : null}
+
+          {node.type === 'medication' && medInfo ? (
             <>
               <View style={[styles.heroBox, { borderColor: `${nodeColor}45`, backgroundColor: `${nodeColor}15` }]}>
                 <Text style={[styles.heroLabel, { color: theme.mutedForeground }]}>Dosage</Text>
@@ -335,7 +375,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconText: { fontSize: 20 },
   drawerTitle: { fontSize: 16, fontWeight: '700' },
   drawerSub: { fontSize: 11, marginTop: 1 },
   closeButton: {

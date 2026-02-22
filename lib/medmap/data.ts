@@ -23,11 +23,11 @@ const prettyDate = (value?: string | null) => {
 
 const mapDiagnosisIcon = (diagnosis: string) => {
   const text = diagnosis.toLowerCase();
-  if (text.includes('diabet')) return '🩸';
-  if (text.includes('asthma') || text.includes('lung')) return '🫁';
-  if (text.includes('heart') || text.includes('cardio') || text.includes('hypert')) return '🫀';
-  if (text.includes('lipid') || text.includes('cholesterol')) return '🧪';
-  return '🩺';
+  if (text.includes('diabet')) return 'droplets';
+  if (text.includes('asthma') || text.includes('lung')) return 'stethoscope';
+  if (text.includes('heart') || text.includes('cardio') || text.includes('hypert')) return 'heart-pulse';
+  if (text.includes('lipid') || text.includes('cholesterol')) return 'flask-conical';
+  return 'stethoscope';
 };
 
 const mapIllnessColor = (diagnosis: string) => {
@@ -97,6 +97,8 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
           notes: notes || existing.details.notes,
         };
         existing.illness.summary = notes || diagnosis || label;
+        existing.illness.doctorName = doctorName || existing.illness.doctorName;
+        existing.illness.specialty = specialty || existing.illness.specialty;
       }
       return existing;
     }
@@ -108,6 +110,8 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
         icon: mapDiagnosisIcon(diagnosis || label),
         color: mapIllnessColor(diagnosis || label),
         summary: notes || diagnosis || label,
+        doctorName: doctorName || 'Unknown doctor',
+        specialty: specialty || 'General',
         medications: [],
       },
       details: {

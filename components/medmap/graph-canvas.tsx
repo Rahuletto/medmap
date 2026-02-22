@@ -63,6 +63,7 @@ import {
 // ── The Text overlay is a native component, not SVG/Skia ───────────────────
 import { Text } from '@/components/ui/text';
 import { GridBackground } from '@/components/medmap/grid-background';
+import { NodeIcon } from '@/components/medmap/node-icon';
 import type { FilterKey } from '@/components/medmap/filter-pills';
 
 const GRID_STEP = 30;
@@ -74,8 +75,13 @@ const ELASTIC_FACTOR = 0.28;
 const INERTIA_FRICTION = 0.9;
 const INERTIA_STOP_VELOCITY = 0.012;
 const BOUNCE_DAMPING = 0.72;
+const NODE_COLLISION_PADDING = 10;
+const NODE_BOUNDS_PADDING = 18;
+const PATIENT_SAFE_GAP = 24;
+const MIN_ZOOM = 0.55;
+const MAX_ZOOM = 3.2;
 
-type GestureMode = 'none' | 'pan' | 'pinch';
+type GestureMode = 'none' | 'pan' | 'pinch' | 'node-drag';
 
 type GestureState = {
   mode: GestureMode;
@@ -85,6 +91,11 @@ type GestureState = {
   startOffsetY: number;
   startDist: number;
   startZoom: number;
+  startGraphX: number;
+  startGraphY: number;
+  startNodeX: number;
+  startNodeY: number;
+  dragNodeId: string | null;
 };
 
 type OffsetBounds = {
@@ -102,20 +113,26 @@ const INITIAL_GESTURE: GestureState = {
   startOffsetY: 0,
   startDist: 0,
   startZoom: 1,
+  startGraphX: 0,
+  startGraphY: 0,
+  startNodeX: 0,
+  startNodeY: 0,
+  dragNodeId: null,
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+const withAlpha = (hex: string, alphaHex: string) => {
+  if (!hex.startsWith('#')) return hex;
+  if (hex.length === 7) return `${hex}${alphaHex}`;
+  return hex;
+};
 
 const touchesDistance = (touchA: NativeTouchEvent, touchB: NativeTouchEvent) => {
   const dx = touchA.pageX - touchB.pageX;
   const dy = touchA.pageY - touchB.pageY;
   return Math.hypot(dx, dy);
 };
-
-const polarPoint = (centerX: number, centerY: number, radius: number, angleRad: number) => ({
-  x: centerX + Math.cos(angleRad) * radius,
-  y: centerY + Math.sin(angleRad) * radius,
-});
 
 const spreadGraphNodes = (nodes: GraphNode[]) => {
   const MIN_ILLNESS_RADIUS = 132;
@@ -134,32 +151,94 @@ const spreadGraphNodes = (nodes: GraphNode[]) => {
   });
 };
 
-const buildOutwardMedSubNodes = (illnessNode: GraphNode): GraphNode[] => {
-  const meds = illnessNode.illnessFull?.medications ?? [];
-  if (!meds.length) return [];
+const toGraphPoint = (
+  canvasX: number,
+  canvasY: number,
+  currentCanvasWidth: number,
+  currentZoom: number,
+  currentOffset: { x: number; y: number }
+) => {
+  const totalScale = (currentCanvasWidth / CANVAS_W) * currentZoom;
+  return {
+    x: canvasX / totalScale + (CX + currentOffset.x - CANVAS_W / (2 * currentZoom)),
+    y: canvasY / totalScale + (CANVAS_H / 2 + currentOffset.y - CANVAS_H / (2 * currentZoom)),
+  };
+};
 
-  const outwardAngle = Math.atan2(illnessNode.y - CY, illnessNode.x - CX);
-  const arcSpread = meds.length <= 2 ? Math.PI / 3 : Math.PI / 1.9;
-  const start = outwardAngle - arcSpread / 2;
-  const step = meds.length > 1 ? arcSpread / (meds.length - 1) : 0;
-  const orbitRadius = illnessNode.r + 72;
+const resolveNodeOverlaps = (
+  nodes: GraphNode[],
+  anchors: Record<string, { x: number; y: number }>,
+  lockedIds: Set<string>
+) => {
+  const draft = nodes.map((node) => ({ ...node }));
+  const byId = new Map(draft.map((node) => [node.id, node]));
 
-  return meds.map((med, index) => {
-    const angle = start + step * index;
-    const point = polarPoint(illnessNode.x, illnessNode.y, orbitRadius, angle);
-    return {
-      id: `${illnessNode.id}::${med.id}`,
-      type: 'medSub',
-      parentId: illnessNode.id,
-      x: point.x,
-      y: point.y,
-      r: 16,
-      label: med.name,
-      icon: '💊',
-      color: illnessNode.color ?? DEFAULT_ACCENT,
-      medFull: med,
-    };
-  });
+  for (let iteration = 0; iteration < 28; iteration += 1) {
+    let moved = false;
+    for (let i = 0; i < draft.length; i += 1) {
+      const a = draft[i];
+      for (let j = i + 1; j < draft.length; j += 1) {
+        const b = draft[j];
+        const minDist = a.r + b.r + NODE_COLLISION_PADDING;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.0001;
+        if (dist >= minDist) continue;
+
+        moved = true;
+        const overlap = minDist - dist;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const lockA = lockedIds.has(a.id);
+        const lockB = lockedIds.has(b.id);
+
+        if (lockA && lockB) continue;
+        if (lockA) {
+          b.x += nx * overlap;
+          b.y += ny * overlap;
+          continue;
+        }
+        if (lockB) {
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          continue;
+        }
+
+        const half = overlap / 2;
+        a.x -= nx * half;
+        a.y -= ny * half;
+        b.x += nx * half;
+        b.y += ny * half;
+      }
+    }
+
+    for (const node of draft) {
+      if (lockedIds.has(node.id)) continue;
+      const anchor = anchors[node.id];
+      if (!anchor) continue;
+      node.x += (anchor.x - node.x) * 0.032;
+      node.y += (anchor.y - node.y) * 0.032;
+    }
+
+    const patient = byId.get('patient');
+    if (patient) {
+      for (const node of draft) {
+        if (node.id === 'patient') continue;
+        const minDist = patient.r + node.r + PATIENT_SAFE_GAP;
+        const dx = node.x - patient.x;
+        const dy = node.y - patient.y;
+        const dist = Math.hypot(dx, dy) || 0.0001;
+        if (dist >= minDist) continue;
+        const push = minDist - dist;
+        node.x += (dx / dist) * push;
+        node.y += (dy / dist) * push;
+      }
+    }
+
+    if (!moved) break;
+  }
+
+  return nodes.map((node) => byId.get(node.id) ?? node);
 };
 
 type Props = {
@@ -179,9 +258,10 @@ type Props = {
 };
 
 export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNode, onSelectNode }: Props) => {
-  const [expandedIllnessId, setExpandedIllnessId] = React.useState<string | null>(null);
   const [zoom, setZoom] = React.useState(1);
   const [offset, setOffset] = React.useState({ x: 0, y: 0 });
+  const [nodePositions, setNodePositions] = React.useState<Record<string, { x: number; y: number }>>({});
+  const [dragNodeId, setDragNodeId] = React.useState<string | null>(null);
   const [canvasSize, setCanvasSize] = React.useState({ width: CANVAS_W, height: CANVAS_H });
   const [canvasLayout, setCanvasLayout] = React.useState({ width: CANVAS_W, height: CANVAS_H });
   const [edgeFocus, setEdgeFocus] = React.useState(0);
@@ -213,41 +293,60 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const graph = React.useMemo(() => {
     const base = buildGraph(illnesses);
+    const spread = spreadGraphNodes(base.nodes);
+    const anchors = spread.reduce<Record<string, { x: number; y: number }>>((acc, node) => {
+      acc[node.id] = { x: node.x, y: node.y };
+      return acc;
+    }, {});
+    const withOverrides = spread.map((node) => {
+      const point = nodePositions[node.id];
+      return point ? { ...node, x: point.x, y: point.y } : node;
+    });
+    const resolved = resolveNodeOverlaps(
+      withOverrides,
+      anchors,
+      new Set([...(dragNodeId ? [dragNodeId] : []), 'patient'])
+    );
     return {
       edges: base.edges,
-      nodes: spreadGraphNodes(base.nodes),
+      nodes: resolved,
     };
-  }, [illnesses]);
+  }, [dragNodeId, illnesses, nodePositions]);
 
-  const illnessNodes = React.useMemo(() => graph.nodes.filter((node) => node.type === 'illness'), [graph.nodes]);
+  React.useEffect(() => {
+    const validIds = new Set(graph.nodes.map((node) => node.id));
+    setNodePositions((prev) => {
+      let changed = false;
+      const next: Record<string, { x: number; y: number }> = {};
+      for (const [id, point] of Object.entries(prev)) {
+        if (!validIds.has(id)) {
+          changed = true;
+          continue;
+        }
+        next[id] = point;
+      }
+      return changed ? next : prev;
+    });
+  }, [graph.nodes]);
 
-  const expandedIllnessNode = React.useMemo(
-    () => graph.nodes.find((node) => node.id === expandedIllnessId && node.type === 'illness') ?? null,
-    [graph.nodes, expandedIllnessId]
-  );
+  const visibleNodes = React.useMemo(() => {
+    if (activeFilter === 'conditions') {
+      return graph.nodes.filter((node) => node.type === 'patient' || node.type === 'illness');
+    }
+    if (activeFilter === 'medications') {
+      return graph.nodes.filter((node) => node.type !== 'doctor');
+    }
+    return graph.nodes;
+  }, [activeFilter, graph.nodes]);
 
-  const subNodes = React.useMemo(() => {
-    if (!expandedIllnessNode) return [];
-    return buildOutwardMedSubNodes(expandedIllnessNode);
-  }, [expandedIllnessNode]);
-
-  const visibleNodes = React.useMemo(() => [...graph.nodes, ...subNodes], [graph.nodes, subNodes]);
-
+  const visibleNodeIds = React.useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
   const allEdges = React.useMemo<GraphEdge[]>(
-    () => [
-      ...graph.edges,
-      ...subNodes.map((item) => ({
-        from: item.parentId ?? '',
-        to: item.id,
-        sub: true,
-        warn: Boolean(item.medFull?.interaction),
-      })),
-    ],
-    [graph.edges, subNodes]
+    () => graph.edges.filter((edge) => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)),
+    [graph.edges, visibleNodeIds]
   );
 
   const graphBounds = React.useMemo(() => {
-    const EDGE_PADDING = 44;
+    const EDGE_PADDING = 76;
     if (!visibleNodes.length) {
       return { minX: 0, maxX: CANVAS_W, minY: 0, maxY: CANVAS_H };
     }
@@ -401,7 +500,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
       const fromZoom = zoomRef.current;
       const fromOffset = offsetRef.current;
-      const toZoom = clamp(targetZoom, 1, 3);
+      const toZoom = clamp(targetZoom, MIN_ZOOM, MAX_ZOOM);
       const toOffset = clampOffset(targetOffset, toZoom);
 
       const progress = new Animated.Value(0);
@@ -431,7 +530,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const focusNode = React.useCallback(
     (node: GraphNode) => {
-      const preferredZoom = node.type === 'medSub' ? 2.25 : node.type === 'illness' ? 1.9 : 1.3;
+      const preferredZoom =
+        node.type === 'medication' ? 2.2 : node.type === 'doctor' || node.type === 'illness' ? 1.85 : 1.3;
       animateCamera(preferredZoom, { x: node.x - CX, y: node.y - CANVAS_H / 2 }, 230);
     },
     [animateCamera]
@@ -439,7 +539,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
   const zoomBy = React.useCallback(
     (factor: number) => {
-      const nextZoom = clamp(zoomRef.current * factor, 1, 3);
+      const nextZoom = clamp(zoomRef.current * factor, MIN_ZOOM, MAX_ZOOM);
       if (selectedNode) {
         animateCamera(nextZoom, { x: selectedNode.x - CX, y: selectedNode.y - CANVAS_H / 2 }, 180);
         return;
@@ -526,7 +626,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     const { width, height } = event.nativeEvent.layout;
     const maxW = Math.max(width - 8, 260);
     const maxH = Math.max(height - 24, 320);
-    const scale = clamp(Math.min(maxW / CANVAS_W, maxH / CANVAS_H), 0.6, 1.25);
+    const scale = clamp(Math.min(maxW / CANVAS_W, maxH / CANVAS_H), 0.5, 1.25);
     const nextWidth = CANVAS_W * scale;
     const nextHeight = CANVAS_H * scale;
     setCanvasSize((prev) => {
@@ -556,6 +656,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         velocityRef.current = { x: 0, y: 0 };
         lastPanSampleRef.current = null;
         tapStartRef.current = null; // cancel tap on multi-touch
+        setDragNodeId(null);
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pinch',
@@ -568,12 +669,47 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       }
 
       if (touches.length === 1) {
+        const graphPoint = toGraphPoint(
+          touches[0].locationX,
+          touches[0].locationY,
+          canvasSize.width,
+          zoom,
+          { x: offset.x, y: offset.y }
+        );
+
+        let dragTarget: GraphNode | null = null;
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (const node of visibleNodes) {
+          const dist = Math.hypot(graphPoint.x - node.x, graphPoint.y - node.y);
+          if (dist <= node.r + 8 && dist < bestDist) {
+            bestDist = dist;
+            dragTarget = node;
+          }
+        }
+
         // Record potential tap start (locationX/Y are view-local pixels)
         tapStartRef.current = {
           x: touches[0].locationX,
           y: touches[0].locationY,
           time: Date.now(),
         };
+        if (dragTarget) {
+          setDragNodeId(dragTarget.id);
+          gestureRef.current = {
+            ...gestureRef.current,
+            mode: 'node-drag',
+            dragNodeId: dragTarget.id,
+            startGraphX: graphPoint.x,
+            startGraphY: graphPoint.y,
+            startNodeX: dragTarget.x,
+            startNodeY: dragTarget.y,
+          };
+          velocityRef.current = { x: 0, y: 0 };
+          lastPanSampleRef.current = null;
+          return;
+        }
+
+        setDragNodeId(null);
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pan',
@@ -586,7 +722,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         lastPanSampleRef.current = { x: offset.x, y: offset.y, time: Date.now() };
       }
     },
-    [offset.x, offset.y, stopCameraAnimation, stopInertia, zoom]
+    [canvasSize.width, offset.x, offset.y, stopCameraAnimation, stopInertia, visibleNodes, zoom]
   );
 
   const onTouchMove = React.useCallback(
@@ -597,7 +733,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       if (current.mode === 'pinch' && touches.length >= 2) {
         const distance = touchesDistance(touches[0], touches[1]);
         if (current.startDist > 0) {
-          const nextZoom = clamp(current.startZoom * (distance / current.startDist), 1, 3);
+          const nextZoom = clamp(current.startZoom * (distance / current.startDist), MIN_ZOOM, MAX_ZOOM);
           const nextOffset = clampOffset({ x: current.startOffsetX, y: current.startOffsetY }, nextZoom);
 
           if (moveRafRef.current != null) {
@@ -610,6 +746,63 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             moveRafRef.current = null;
           });
         }
+        return;
+      }
+
+      if (current.mode === 'node-drag' && touches.length === 1 && current.dragNodeId) {
+        const graphPoint = toGraphPoint(
+          touches[0].locationX,
+          touches[0].locationY,
+          canvasSize.width,
+          zoom,
+          offsetRef.current
+        );
+        const draggedNode = nodeMap[current.dragNodeId];
+        if (!draggedNode) return;
+
+        const deltaX = graphPoint.x - current.startGraphX;
+        const deltaY = graphPoint.y - current.startGraphY;
+        let nextX = current.startNodeX + deltaX;
+        let nextY = current.startNodeY + deltaY;
+
+        const minX = draggedNode.r + NODE_BOUNDS_PADDING;
+        const maxX = CANVAS_W - draggedNode.r - NODE_BOUNDS_PADDING;
+        const minY = draggedNode.r + NODE_BOUNDS_PADDING;
+        const maxY = CANVAS_H - draggedNode.r - NODE_BOUNDS_PADDING;
+        if (nextX < minX) nextX = minX - (minX - nextX) * ELASTIC_FACTOR;
+        if (nextX > maxX) nextX = maxX + (nextX - maxX) * ELASTIC_FACTOR;
+        if (nextY < minY) nextY = minY - (minY - nextY) * ELASTIC_FACTOR;
+        if (nextY > maxY) nextY = maxY + (nextY - maxY) * ELASTIC_FACTOR;
+
+        for (const other of visibleNodes) {
+          if (other.id === current.dragNodeId) continue;
+          const dx = nextX - other.x;
+          const dy = nextY - other.y;
+          const dist = Math.hypot(dx, dy) || 0.0001;
+          const minDist = draggedNode.r + other.r + NODE_COLLISION_PADDING * 0.8;
+          if (dist >= minDist) continue;
+          const push = minDist - dist;
+          nextX += (dx / dist) * push;
+          nextY += (dy / dist) * push;
+        }
+
+        const patient = nodeMap.patient;
+        if (patient && current.dragNodeId !== 'patient') {
+          const dx = nextX - patient.x;
+          const dy = nextY - patient.y;
+          const dist = Math.hypot(dx, dy) || 0.0001;
+          const minDist = draggedNode.r + patient.r + PATIENT_SAFE_GAP;
+          if (dist < minDist) {
+            const push = minDist - dist;
+            nextX += (dx / dist) * push;
+            nextY += (dy / dist) * push;
+          }
+        }
+
+        setNodePositions((prev) => ({
+          ...prev,
+          [current.dragNodeId as string]: { x: nextX, y: nextY },
+        }));
         return;
       }
 
@@ -652,7 +845,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         });
       }
     },
-    [canvasLayout.height, canvasLayout.width, clampOffset, elasticOffset, zoom]
+    [canvasLayout.height, canvasLayout.width, canvasSize.width, clampOffset, elasticOffset, nodeMap, visibleNodes, zoom]
   );
 
   const onTouchEnd = React.useCallback(
@@ -660,6 +853,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       const touches = event.nativeEvent.touches;
       if (touches.length === 0) {
         const wasPan = gestureRef.current.mode === 'pan';
+        const wasNodeDrag = gestureRef.current.mode === 'node-drag';
+        const draggedId = gestureRef.current.dragNodeId;
         if (moveRafRef.current != null) {
           cancelAnimationFrame(moveRafRef.current);
           moveRafRef.current = null;
@@ -683,8 +878,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             const graphX = endX / ts + (CX + offsetRef.current.x - CANVAS_W / (2 * zoomRef.current));
             const graphY = endY / ts + (CANVAS_H / 2 + offsetRef.current.y - CANVAS_H / (2 * zoomRef.current));
 
-            // Hit-test every visible node (largest-r nodes checked first so
-            // medSub subnodes sitting inside illness rings still get priority)
+            // Hit-test every visible node and select the nearest match.
             let tapped: GraphNode | null = null;
             let bestDist = Number.POSITIVE_INFINITY;
             for (const node of visibleNodes) {
@@ -702,8 +896,27 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         }
         tapStartRef.current = null;
         lastPanSampleRef.current = null;
+        setDragNodeId(null);
         gestureRef.current = INITIAL_GESTURE;
-        if (wasPan && !handledTap) {
+        if (wasNodeDrag && draggedId) {
+          const draggedNode = nodeMap[draggedId];
+          if (draggedNode) {
+            setNodePositions((prev) => {
+              const currentPos = prev[draggedId] ?? { x: draggedNode.x, y: draggedNode.y };
+              const minX = draggedNode.r + NODE_BOUNDS_PADDING;
+              const maxX = CANVAS_W - draggedNode.r - NODE_BOUNDS_PADDING;
+              const minY = draggedNode.r + NODE_BOUNDS_PADDING;
+              const maxY = CANVAS_H - draggedNode.r - NODE_BOUNDS_PADDING;
+              return {
+                ...prev,
+                [draggedId]: {
+                  x: clamp(currentPos.x, minX, maxX),
+                  y: clamp(currentPos.y, minY, maxY),
+                },
+              };
+            });
+          }
+        } else if (wasPan && !handledTap) {
           startInertia();
         } else {
           velocityRef.current = { x: 0, y: 0 };
@@ -713,6 +926,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
 
       if (touches.length === 1) {
         tapStartRef.current = null; // multi → single transition: not a tap
+        setDragNodeId(null);
         gestureRef.current = {
           ...gestureRef.current,
           mode: 'pan',
@@ -725,22 +939,15 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         lastPanSampleRef.current = { x: offset.x, y: offset.y, time: Date.now() };
       }
     },
-    [offset.x, offset.y, canvasSize.width, startInertia, visibleNodes]
+    [offset.x, offset.y, canvasSize.width, nodeMap, startInertia, visibleNodes]
   );
 
   const onNodePress = React.useCallback(
     (node: GraphNode) => {
-      const canExpandMeds = activeFilter !== 'conditions';
-      if (node.type === 'illness') {
-        setExpandedIllnessId((prev) => (canExpandMeds ? (prev === node.id ? null : node.id) : null));
-      }
-      if (node.type === 'patient') {
-        setExpandedIllnessId(null);
-      }
       onSelectNode(node);
       focusNode(node);
     },
-    [activeFilter, focusNode, onSelectNode]
+    [focusNode, onSelectNode]
   );
   // Keep the ref in sync so onTouchEnd can call the latest closure without
   // a forward-reference ordering problem
@@ -782,10 +989,6 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       maxY: Math.max(graphBounds.maxY, viewBoxRect.minY + viewBoxRect.height) + pad,
     };
   }, [graphBounds.maxX, graphBounds.maxY, graphBounds.minX, graphBounds.minY, viewBoxRect.height, viewBoxRect.minX, viewBoxRect.minY, viewBoxRect.width]);
-
-  const patientNode = nodeMap.patient;
-
-
 
   return (
     <>
@@ -878,22 +1081,31 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
               {/* Nodes (geometry only — labels/icons are in the native overlay below) */}
               {visibleNodes.map((node) => {
                 const isSelected = selectedNode?.id === node.id;
-                const fillColor =
-                  node.type === 'patient'
-                    ? isDark
-                      ? '#18181B'
-                      : '#F4F4F5'
-                    : (node.color ?? '#E5E7EB');
+                const fillColor = (() => {
+                  if (node.type === 'patient') return isDark ? '#0B1324' : '#F4F4F5';
+                  if (!isDark) return node.color ?? '#E5E7EB';
+                  if (node.type === 'doctor') return '#102A56';
+                  if (node.type === 'medication') return '#2B1D4D';
+                  return '#1F2937';
+                })();
                 const nodeR =
                   node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
                 const strokeColor =
-                  node.type === 'patient'
-                    ? isDark
-                      ? '#D4D4D8'
-                      : '#52525B'
-                    : isSelected
-                      ? theme.foreground
-                      : theme.border;
+                  isDark
+                    ? node.type === 'patient'
+                      ? '#E5E7EB'
+                      : node.type === 'doctor'
+                        ? '#93C5FD'
+                        : node.type === 'medication'
+                          ? '#C4B5FD'
+                          : isSelected
+                            ? '#F8FAFC'
+                            : '#94A3B8'
+                    : node.type === 'patient'
+                      ? '#52525B'
+                      : isSelected
+                        ? theme.foreground
+                        : theme.border;
 
                 return (
                   <Group key={node.id}>
@@ -919,30 +1131,27 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           </Canvas>
 
           {/* ── Native Text overlay ──────────────────────────────────────── */}
-          {/* Emoji icons + node labels are rendered as absolute-positioned  */}
-          {/* native Text views because Skia's Text requires font assets and  */}
-          {/* does not natively support emoji glyphs via system fonts.        */}
+          {/* Node icons + labels are rendered as absolute-positioned native  */}
+          {/* views layered over Skia for predictable cross-platform fonts.   */}
           {visibleNodes.map((node) => {
             const isSelected = selectedNode?.id === node.id;
             const nodeR =
               node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
             const { sx, sy } = toScreen(node.x, node.y);
-            const iconSize = node.type === 'medSub' ? 13 : 16;
-            const labelSize = node.type === 'medSub' ? 9 : 11;
+            const iconSize = node.type === 'medication' ? 13 : 16;
+            const labelSize = node.type === 'medication' ? 9 : 11;
             const labelFontWeight = node.type === 'illness' ? '700' : '500';
             const labelColor = isDark ? '#e4e4e7' : '#0f172a';
-            const iconColor = isDark ? '#f4f4f5' : '#0f172a';
-            const labelWidth = node.type === 'illness' ? 116 : 88;
+            const iconColor = isDark ? '#F8FAFC' : '#0f172a';
+            const labelWidth = node.type === 'illness' ? 116 : node.type === 'doctor' ? 96 : 88;
             // Skia radius in canvas pixels for positioning the label below the circle
             const nodeRpx = nodeR * totalScale;
-            // Fixed container size for centering — large enough for any emoji glyph
+            // Fixed container size for centering icon components.
             const iconBoxSize = iconSize * 2.4;
 
             return (
               <React.Fragment key={`overlay-${node.id}`}>
-                {/* Icon: fixed-size View whose center aligns with the node center.
-                    Using a View + alignItems/justifyContent instead of transform
-                    because emoji glyphs can be wider than their fontSize. */}
+                {/* Icon: fixed-size View whose center aligns with the node center. */}
                 <View
                   pointerEvents="none"
                   style={{
@@ -954,15 +1163,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}>
-                  <Text
-                    style={{
-                      fontSize: iconSize,
-                      color: iconColor,
-                      includeFontPadding: false,
-                      textAlignVertical: 'center',
-                    }}>
-                    {node.icon ?? '•'}
-                  </Text>
+                  <NodeIcon icon={node.icon} size={iconSize} color={iconColor} />
                 </View>
                 {/* Label: 80 px-wide View centered horizontally under the circle */}
                 <View
@@ -1003,7 +1204,7 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
               <Text style={{ color: theme.foreground, fontSize: 18, fontWeight: '500' }}>−</Text>
             </Pressable>
             <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
-            <Pressable style={styles.zoomBtn} onPress={() => animateCamera(1, { x: 0, y: 0 }, 220)}>
+            <Pressable style={styles.zoomBtn} onPress={() => animateCamera(MIN_ZOOM, { x: 0, y: 0 }, 220)}>
               <Maximize size={14} color={theme.foreground} strokeWidth={2.2} />
             </Pressable>
             <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
@@ -1053,9 +1254,7 @@ const styles = StyleSheet.create({
     width: 1,
     height: '100%',
   },
-  // Absolute-positioned native Text layer over the Skia canvas.
-  // Used for emoji icons and node labels because Skia requires font assets
-  // and does not support system emoji rendering out of the box.
+  // Absolute-positioned native text style used for overlays.
   overlayText: {
     position: 'absolute',
     textAlign: 'center',
