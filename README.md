@@ -1,8 +1,8 @@
+![MedMap Architecture](assets/sheet.svg)
 # MedMap
 
 MedMap is a cross-platform mobile health companion built with Expo and React Native. It helps users track vitals, maintain medical records, visualize medication-to-condition relationships, and query their history through an in-app assistant.
 
-![MedMap Architecture](assets/sheet.svg)
 
 ## Hackathon Scope
 
