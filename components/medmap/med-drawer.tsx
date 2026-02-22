@@ -4,7 +4,7 @@ import type { GraphNode } from '@/lib/graph-layout';
 import type { DrawerIllnessDetails, DrawerMedDetails } from '@/lib/medmap/types';
 import { useColorScheme } from 'nativewind';
 import * as React from 'react';
-import { Animated, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 
 const TAB_TOUCH_SAFE_SPACE = 84;
 const DEFAULT_ACCENT = '#14B8A6';
@@ -19,6 +19,7 @@ type Props = {
   warnColor?: string;
   visible: boolean;
   onClose: () => void;
+  onRestart?: (medicationId: string, days: number) => Promise<void>;
 };
 
 function parseScheduleSlots(frequency: string): { icon: string; label: string }[] {
@@ -84,7 +85,17 @@ export const MedDrawer = React.memo(function MedDrawer({
   warnColor,
   visible,
   onClose,
+  onRestart,
 }: Props) {
+  const [restartDays, setRestartDays] = React.useState('');
+  const [restarting, setRestarting] = React.useState(false);
+
+  const nodeId = node?.id;
+  React.useEffect(() => {
+    setRestartDays('');
+    setRestarting(false);
+  }, [nodeId]);
+
   const { colorScheme } = useColorScheme();
   const theme = THEME[colorScheme === 'dark' ? 'dark' : 'light'];
   const isDark = colorScheme === 'dark';
@@ -220,6 +231,56 @@ export const MedDrawer = React.memo(function MedDrawer({
                   <Text style={{ color: warn, fontWeight: '700' }}>⚠️ Potential interaction in notes</Text>
                 </View>
               ) : null}
+
+              {medInfo.expired ? (
+                <View style={[styles.restartBox, { borderColor: `${nodeColor}55`, backgroundColor: `${nodeColor}12` }]}>
+                  <Text style={{ color: nodeColor, fontWeight: '700', fontSize: 13, marginBottom: 2 }}>
+                    🔄 Course ended{medInfo.end_date ? ` (${medInfo.end_date})` : ''}
+                  </Text>
+                  <Text style={{ color: isDark ? '#ffffff70' : '#64748b', fontSize: 12, marginBottom: 10 }}>
+                    Restart this medicine from today for how many days?
+                  </Text>
+                  <View style={styles.restartRow}>
+                    <TextInput
+                      style={[
+                        styles.restartInput,
+                        {
+                          borderColor: `${nodeColor}55`,
+                          color: isDark ? '#e4e4e7' : '#1e293b',
+                          backgroundColor: isDark ? '#ffffff08' : '#fff',
+                        },
+                      ]}
+                      placeholder="No. of days"
+                      placeholderTextColor={isDark ? '#ffffff40' : '#94a3b8'}
+                      keyboardType="number-pad"
+                      value={restartDays}
+                      onChangeText={setRestartDays}
+                    />
+                    <TouchableOpacity
+                      disabled={restarting}
+                      style={[
+                        styles.restartButton,
+                        { backgroundColor: nodeColor, opacity: restarting ? 0.6 : 1 },
+                      ]}
+                      onPress={async () => {
+                        const days = parseInt(restartDays, 10);
+                        if (!days || days <= 0 || !medId || !onRestart) return;
+                        setRestarting(true);
+                        try {
+                          await onRestart(medId, days);
+                          setRestartDays('');
+                          onClose();
+                        } finally {
+                          setRestarting(false);
+                        }
+                      }}>
+                      <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>
+                        {restarting ? 'Restarting…' : 'Restart'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : null}
             </>
           ) : null}
         </ScrollView>
@@ -323,5 +384,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     backgroundColor: '#FF475715',
+  },
+  restartBox: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    gap: 4,
+  },
+  restartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  restartInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  restartButton: {
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

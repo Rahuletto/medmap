@@ -54,7 +54,7 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
   const [profile, visits, medications, checklist, latestVitals] = await Promise.all([
     getProfile(userId),
     getDoctorVisits(userId),
-    getMedications(userId, true),
+    getMedications(userId, false), // load all including expired so they appear in graph
     getMedicationChecklist(userId, today),
     getLatestVitals(userId),
   ]);
@@ -198,11 +198,16 @@ export async function loadMedMapPayload(userId: string): Promise<MedMapPayload> 
       interaction,
     });
 
+    const endDate = medication.data.end_date ?? null;
+    const expired = endDate !== null && endDate < today;
+
     medicationDetails[medication.id] = {
       name: medication.data.name || 'Medication',
       dosage: medication.data.dosage || 'N/A',
       frequency: medication.data.frequency || 'N/A',
       since: prettyDate(medication.data.start_date),
+      end_date: endDate,
+      expired,
       adherence: adherenceMap.get(medication.id) ? 'Taken today' : 'Pending today',
       notes: medication.data.notes || 'No notes',
       interaction,

@@ -1,18 +1,25 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { addDoctorVisit, addMedication, getRecordsSearchItems } from '@/lib/medical-records';
+import { addDoctorVisit, addMedication, deleteDoctorVisit, getRecordsSearchItems } from '@/lib/medical-records';
 import type { MedicationChecklistPeriod, RecordsSearchItem } from '@/lib/types';
 import { useUser } from '@clerk/clerk-expo';
 import * as React from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const PERIODS: MedicationChecklistPeriod[] = ['Morning', 'Evening', 'Night'];
 
-type PrescriptionRow = { name: string; dosage: string; period: MedicationChecklistPeriod };
+type PrescriptionRow = { name: string; dosage: string; period: MedicationChecklistPeriod; days: string };
 
-const EMPTY_ROW = (): PrescriptionRow => ({ name: '', dosage: '', period: 'Morning' });
+const EMPTY_ROW = (): PrescriptionRow => ({ name: '', dosage: '', period: 'Morning', days: '' });
+
+function calcEndDate(startDate: string, days: number): string | null {
+  if (!startDate || isNaN(days) || days <= 0) return null;
+  const d = new Date(startDate);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export default function RecordsScreen() {
   const { user } = useUser();
@@ -122,7 +129,7 @@ export default function RecordsScreen() {
               dosage: row.dosage.trim(),
               frequency: row.period,
               start_date: normalizedVisitDate,
-              end_date: null,
+              end_date: row.days.trim() ? calcEndDate(normalizedVisitDate, parseInt(row.days.trim(), 10)) : null,
               notes: doctorNotes
                 ? `Diagnosis: ${normalizedDiagnosis}\n${doctorNotes}`
                 : `Diagnosis: ${normalizedDiagnosis}`,
@@ -154,10 +161,38 @@ export default function RecordsScreen() {
     visitDate,
   ]);
 
+  const onDeleteRecord = React.useCallback(
+    (item: RecordsSearchItem) => {
+      Alert.alert(
+        'Delete record',
+        `Are you sure you want to delete "${item.title}"?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                // ID format is "dv-<uuid>"
+                const visitId = item.id.replace(/^dv-/, '');
+                await deleteDoctorVisit(visitId, userId ?? '');
+                await refresh();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+              }
+            },
+          },
+        ]
+      );
+    },
+    [refresh, userId]
+  );
+
   const filtered = React.useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return items;
-    return items.filter((item) => {
+    const doctorVisits = items.filter((item) => item.type === 'doctor_visit');
+    if (!term) return doctorVisits;
+    return doctorVisits.filter((item) => {
       const haystack = [item.title, item.subtitle, ...item.keywords].join(' ').toLowerCase();
       return haystack.includes(term);
     });
@@ -242,6 +277,15 @@ export default function RecordsScreen() {
                         />
                       </View>
                     </View>
+                    <View>
+                      <Input
+                        value={row.days}
+                        onChangeText={(v) => updateRow(index, 'days', v)}
+                        placeholder="No. of days (e.g. 7)"
+                        keyboardType="number-pad"
+                        returnKeyType="next"
+                      />
+                    </View>
                     <View className="flex-row items-center justify-between">
                       <View className="flex-row gap-1.5">
                         {PERIODS.map((period) => (
@@ -293,8 +337,18 @@ export default function RecordsScreen() {
             ) : null}
             {filtered.map((item) => (
               <View key={item.id} className="rounded-xl border border-border bg-card px-3 py-2.5">
-                <Text className="text-sm font-semibold">{item.title}</Text>
-                <Text className="text-xs text-muted-foreground">{item.subtitle}</Text>
+                <View className="flex-row items-start justify-between">
+                  <View className="flex-1 mr-2">
+                    <Text className="text-sm font-semibold">{item.title}</Text>
+                    <Text className="text-xs text-muted-foreground">{item.subtitle}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => onDeleteRecord(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text className="text-xs text-destructive font-medium">Delete</Text>
+                  </Pressable>
+                </View>
               </View>
             ))}
           </View>

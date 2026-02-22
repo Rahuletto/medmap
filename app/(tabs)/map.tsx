@@ -1,3 +1,4 @@
+import { restartMedication } from '@/lib/medical-records';
 import { FilterPills, type FilterKey } from '@/components/medmap/filter-pills';
 import { GraphCanvas } from '@/components/medmap/graph-canvas';
 import { MapHeader } from '@/components/medmap/map-header';
@@ -30,6 +31,14 @@ export default function MapScreen() {
       void refetch();
       return undefined;
     }, [refetch])
+  );
+
+  const onRestart = React.useCallback(
+    async (medicationId: string, days: number) => {
+      await restartMedication(medicationId, days);
+      await refetch();
+    },
+    [refetch]
   );
 
   const filteredIllnesses = React.useMemo(() => {
@@ -133,6 +142,7 @@ export default function MapScreen() {
         warnColor={warnColor}
         visible={Boolean(selectedNode)}
         onClose={() => setSelectedNode(null)}
+        onRestart={onRestart}
       />
     </SafeAreaView>
   );

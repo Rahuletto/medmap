@@ -224,7 +224,28 @@ export async function updateDoctorVisit(
   if (error) throw error;
 }
 
-export async function deleteDoctorVisit(id: string): Promise<void> {
+export async function deleteDoctorVisit(id: string, userId: string): Promise<void> {
+  // Fetch the visit first so we can match its medications
+  const { data: visit, error: fetchError } = await supabase
+    .from('doctor_visits')
+    .select('visit_date, diagnosis')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
+
+  // Delete all medications that were created from this visit:
+  // matched by user_id + start_date + notes starting with "Diagnosis: <diagnosis>"
+  if (visit) {
+    const diagnosisPrefix = `Diagnosis: ${visit.diagnosis ?? ''}`;
+    await supabase
+      .from('medications')
+      .delete()
+      .eq('user_id', userId)
+      .eq('start_date', visit.visit_date)
+      .like('notes', `${diagnosisPrefix}%`);
+  }
+
   const { error } = await supabase.from('doctor_visits').delete().eq('id', id);
   if (error) throw error;
 }
@@ -311,6 +332,24 @@ export async function deleteMedication(id: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function restartMedication(id: string, days: number): Promise<void> {
+  const today = new Date();
+  const startDate = today.toISOString().slice(0, 10);
+  const end = new Date(today);
+  end.setDate(end.getDate() + days);
+  const endDate = end.toISOString().slice(0, 10);
+  const { error } = await supabase
+    .from('medications')
+    .update({
+      active: true,
+      start_date: startDate,
+      end_date: endDate,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+  if (error) throw error;
+}
+
 function inferMedicationPeriod(frequency: string | null | undefined): MedicationChecklistItem['period'] {
   const normalized = (frequency ?? '').toLowerCase();
   if (normalized.includes('night')) return 'Night';
@@ -322,11 +361,15 @@ export async function getMedicationChecklist(
   userId: string,
   takenOn: string
 ): Promise<MedicationChecklistItem[]> {
+  // Only fetch medications that are active AND whose date range covers today:
+  //   start_date <= today  AND  (end_date IS NULL OR end_date >= today)
   const { data: medications, error: medicationsError } = await supabase
     .from('medications')
-    .select('id,name,dosage,frequency,active')
+    .select('id,name,dosage,frequency,active,start_date,end_date')
     .eq('user_id', userId)
     .eq('active', true)
+    .lte('start_date', takenOn)
+    .or(`end_date.is.null,end_date.gte.${takenOn}`)
     .order('created_at', { ascending: false });
 
   if (medicationsError) throw medicationsError;

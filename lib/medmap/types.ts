@@ -12,6 +12,8 @@ export type DrawerMedDetails = {
   dosage: string;
   frequency: string;
   since: string;
+  end_date: string | null;
+  expired: boolean;
   adherence: 'Taken today' | 'Pending today';
   notes: string;
   interaction: boolean;
