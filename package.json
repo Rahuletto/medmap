@@ -76,6 +76,7 @@
     "postcss": "8.5.23",
     "tar": "8.0.2",
     "image-size": "2.0.3",
-    "minimatch": "11.0.10"
+    "minimatch": "11.0.10",
+    "jayson": "5.1.0"
   }
 }
