@@ -71,6 +71,7 @@
     "baseline-browser-mapping": "^2.11.0",
     "ws": "^8.20.1",
     "undici": "^6.29.1",
-    "node-forge": "^1.4.4"
+    "picomatch": "^4.0.4",
+    "postcss": "^8.5.23"
   }
 }
