@@ -1,4 +1,3 @@
-import { Text } from '@/components/ui/text';
 import * as React from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -57,7 +56,8 @@ export const FilterPills = ({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.content}
         decelerationRate="fast"
-        snapToAlignment="start">
+        snapToAlignment="start"
+      >
         {OPTIONS.map((option) => {
           const bg = anim[option.key].interpolate({
             inputRange: [0, 1],
@@ -83,7 +83,8 @@ export const FilterPills = ({
                       color: option.key === active ? foreground : mutedForeground,
                       opacity: textOpacity,
                     },
-                  ]}>
+                  ]}
+                >
                   {option.label}
                 </Animated.Text>
               </Animated.View>

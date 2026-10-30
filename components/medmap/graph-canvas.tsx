@@ -53,13 +53,7 @@ import { BlurView } from 'expo-blur';
 import { Maximize } from 'lucide-react-native';
 import {} from 'react-native-reanimated';
 // ── Skia imports (replaces react-native-svg) ───────────────────────────────
-import {
-  Canvas,
-  Circle,
-  DashPathEffect,
-  Group,
-  Path,
-} from '@shopify/react-native-skia';
+import { Canvas, Circle, DashPathEffect, Group, Path } from '@shopify/react-native-skia';
 // ── The Text overlay is a native component, not SVG/Skia ───────────────────
 import { Text } from '@/components/ui/text';
 import { GridBackground } from '@/components/medmap/grid-background';
@@ -67,7 +61,6 @@ import { NodeIcon } from '@/components/medmap/node-icon';
 import type { FilterKey } from '@/components/medmap/filter-pills';
 
 const GRID_STEP = 30;
-const DEFAULT_ACCENT = '#E5E7EB';
 // Tap detection threshold: max canvas-pixel movement to still count as a tap
 const TAP_MAX_MOVE_PX = 8;
 const TAP_MAX_MS = 300;
@@ -121,12 +114,6 @@ const INITIAL_GESTURE: GestureState = {
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-
-const withAlpha = (hex: string, alphaHex: string) => {
-  if (!hex.startsWith('#')) return hex;
-  if (hex.length === 7) return `${hex}${alphaHex}`;
-  return hex;
-};
 
 const touchesDistance = (touchA: NativeTouchEvent, touchB: NativeTouchEvent) => {
   const dx = touchA.pageX - touchB.pageX;
@@ -257,10 +244,19 @@ type Props = {
   onSelectNode: (node: GraphNode | null) => void;
 };
 
-export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNode, onSelectNode }: Props) => {
+export const GraphCanvas = ({
+  illnesses,
+  activeFilter,
+  isDark,
+  theme,
+  selectedNode,
+  onSelectNode,
+}: Props) => {
   const [zoom, setZoom] = React.useState(1);
   const [offset, setOffset] = React.useState({ x: 0, y: 0 });
-  const [nodePositions, setNodePositions] = React.useState<Record<string, { x: number; y: number }>>({});
+  const [nodePositions, setNodePositions] = React.useState<
+    Record<string, { x: number; y: number }>
+  >({});
   const [dragNodeId, setDragNodeId] = React.useState<string | null>(null);
   const [canvasSize, setCanvasSize] = React.useState({ width: CANVAS_W, height: CANVAS_H });
   const [canvasLayout, setCanvasLayout] = React.useState({ width: CANVAS_W, height: CANVAS_H });
@@ -339,9 +335,13 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
     return graph.nodes;
   }, [activeFilter, graph.nodes]);
 
-  const visibleNodeIds = React.useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
+  const visibleNodeIds = React.useMemo(
+    () => new Set(visibleNodes.map((node) => node.id)),
+    [visibleNodes]
+  );
   const allEdges = React.useMemo<GraphEdge[]>(
-    () => graph.edges.filter((edge) => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)),
+    () =>
+      graph.edges.filter((edge) => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)),
     [graph.edges, visibleNodeIds]
   );
 
@@ -531,7 +531,11 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
   const focusNode = React.useCallback(
     (node: GraphNode) => {
       const preferredZoom =
-        node.type === 'medication' ? 2.2 : node.type === 'doctor' || node.type === 'illness' ? 1.85 : 1.3;
+        node.type === 'medication'
+          ? 2.2
+          : node.type === 'doctor' || node.type === 'illness'
+            ? 1.85
+            : 1.3;
       animateCamera(preferredZoom, { x: node.x - CX, y: node.y - CANVAS_H / 2 }, 230);
     },
     [animateCamera]
@@ -733,8 +737,15 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       if (current.mode === 'pinch' && touches.length >= 2) {
         const distance = touchesDistance(touches[0], touches[1]);
         if (current.startDist > 0) {
-          const nextZoom = clamp(current.startZoom * (distance / current.startDist), MIN_ZOOM, MAX_ZOOM);
-          const nextOffset = clampOffset({ x: current.startOffsetX, y: current.startOffsetY }, nextZoom);
+          const nextZoom = clamp(
+            current.startZoom * (distance / current.startDist),
+            MIN_ZOOM,
+            MAX_ZOOM
+          );
+          const nextOffset = clampOffset(
+            { x: current.startOffsetX, y: current.startOffsetY },
+            nextZoom
+          );
 
           if (moveRafRef.current != null) {
             cancelAnimationFrame(moveRafRef.current);
@@ -845,7 +856,16 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
         });
       }
     },
-    [canvasLayout.height, canvasLayout.width, canvasSize.width, clampOffset, elasticOffset, nodeMap, visibleNodes, zoom]
+    [
+      canvasLayout.height,
+      canvasLayout.width,
+      canvasSize.width,
+      clampOffset,
+      elasticOffset,
+      nodeMap,
+      visibleNodes,
+      zoom,
+    ]
   );
 
   const onTouchEnd = React.useCallback(
@@ -875,8 +895,10 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           if (elapsed <= TAP_MAX_MS && moved <= TAP_MAX_MOVE_PX) {
             // totalScale is the mapping: canvas px = totalScale * (graphCoord - vbMin)
             const ts = (canvasSize.width / CANVAS_W) * zoomRef.current;
-            const graphX = endX / ts + (CX + offsetRef.current.x - CANVAS_W / (2 * zoomRef.current));
-            const graphY = endY / ts + (CANVAS_H / 2 + offsetRef.current.y - CANVAS_H / (2 * zoomRef.current));
+            const graphX =
+              endX / ts + (CX + offsetRef.current.x - CANVAS_W / (2 * zoomRef.current));
+            const graphY =
+              endY / ts + (CANVAS_H / 2 + offsetRef.current.y - CANVAS_H / (2 * zoomRef.current));
 
             // Hit-test every visible node and select the nearest match.
             let tapped: GraphNode | null = null;
@@ -988,7 +1010,16 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
       maxX: Math.max(graphBounds.maxX, viewBoxRect.minX + viewBoxRect.width) + pad,
       maxY: Math.max(graphBounds.maxY, viewBoxRect.minY + viewBoxRect.height) + pad,
     };
-  }, [graphBounds.maxX, graphBounds.maxY, graphBounds.minX, graphBounds.minY, viewBoxRect.height, viewBoxRect.minX, viewBoxRect.minY, viewBoxRect.width]);
+  }, [
+    graphBounds.maxX,
+    graphBounds.maxY,
+    graphBounds.minX,
+    graphBounds.minY,
+    viewBoxRect.height,
+    viewBoxRect.minX,
+    viewBoxRect.minY,
+    viewBoxRect.width,
+  ]);
 
   return (
     <>
@@ -1009,8 +1040,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
           onResponderGrant={onTouchStart}
           onResponderMove={onTouchMove}
           onResponderRelease={onTouchEnd}
-          onResponderTerminate={onTouchEnd}>
-
+          onResponderTerminate={onTouchEnd}
+        >
           {/* ── Skia Canvas ──────────────────────────────────────────────── */}
           {/* Camera transform replicates SVG viewBox semantics.            */}
           {/* With RN/Skia transform arrays the LAST entry is applied first  */}
@@ -1022,8 +1053,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 { scale: totalScale },
                 { translateX: -viewBoxRect.minX },
                 { translateY: -viewBoxRect.minY },
-              ]}>
-
+              ]}
+            >
               {/* Grid (Skia <Path> elements, see grid-background.tsx) */}
               <GridBackground
                 isDark={isDark}
@@ -1059,7 +1090,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                       style="stroke"
                       strokeWidth={1.8}
                       color={edgeColor}
-                      opacity={edgeOpacity}>
+                      opacity={edgeOpacity}
+                    >
                       <DashPathEffect intervals={[5, 4]} />
                     </Path>
                   );
@@ -1090,32 +1122,25 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                 })();
                 const nodeR =
                   node.type === 'illness' && isSelected ? node.r + 2.4 * illnessFocus : node.r;
-                const strokeColor =
-                  isDark
-                    ? node.type === 'patient'
-                      ? '#E5E7EB'
-                      : node.type === 'doctor'
-                        ? '#93C5FD'
-                        : node.type === 'medication'
-                          ? '#C4B5FD'
-                          : isSelected
-                            ? '#F8FAFC'
-                            : '#94A3B8'
-                    : node.type === 'patient'
-                      ? '#52525B'
-                      : isSelected
-                        ? theme.foreground
-                        : theme.border;
+                const strokeColor = isDark
+                  ? node.type === 'patient'
+                    ? '#E5E7EB'
+                    : node.type === 'doctor'
+                      ? '#93C5FD'
+                      : node.type === 'medication'
+                        ? '#C4B5FD'
+                        : isSelected
+                          ? '#F8FAFC'
+                          : '#94A3B8'
+                  : node.type === 'patient'
+                    ? '#52525B'
+                    : isSelected
+                      ? theme.foreground
+                      : theme.border;
 
                 return (
                   <Group key={node.id}>
-                    <Circle
-                      cx={node.x}
-                      cy={node.y}
-                      r={nodeR}
-                      color={fillColor}
-                      style="fill"
-                    />
+                    <Circle cx={node.x} cy={node.y} r={nodeR} color={fillColor} style="fill" />
                     <Circle
                       cx={node.x}
                       cy={node.y}
@@ -1162,7 +1187,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                     height: iconBoxSize,
                     alignItems: 'center',
                     justifyContent: 'center',
-                  }}>
+                  }}
+                >
                   <NodeIcon icon={node.icon} size={iconSize} color={iconColor} />
                 </View>
                 {/* Label: 80 px-wide View centered horizontally under the circle */}
@@ -1174,7 +1200,8 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                     top: sy + nodeRpx + 3,
                     width: labelWidth,
                     alignItems: 'center',
-                  }}>
+                  }}
+                >
                   <Text
                     style={{
                       fontSize: labelSize,
@@ -1184,14 +1211,14 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
                       textAlign: 'center',
                       includeFontPadding: false,
                     }}
-                    numberOfLines={2}>
+                    numberOfLines={2}
+                  >
                     {node.label}
                   </Text>
                 </View>
               </React.Fragment>
             );
           })}
-
         </View>
 
         <View style={styles.zoomControls}>
@@ -1199,15 +1226,32 @@ export const GraphCanvas = ({ illnesses, activeFilter, isDark, theme, selectedNo
             intensity={60}
             tint={isDark ? 'dark' : 'light'}
             experimentalBlurMethod={Platform.OS === 'android' ? 'dimezisBlurView' : 'none'}
-            style={[styles.zoomPill, { borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]}>
+            style={[
+              styles.zoomPill,
+              { borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
+            ]}
+          >
             <Pressable style={styles.zoomBtn} onPress={() => zoomBy(1 / 1.2)}>
               <Text style={{ color: theme.foreground, fontSize: 18, fontWeight: '500' }}>−</Text>
             </Pressable>
-            <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
-            <Pressable style={styles.zoomBtn} onPress={() => animateCamera(MIN_ZOOM, { x: 0, y: 0 }, 220)}>
+            <View
+              style={[
+                styles.zoomDivider,
+                { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
+              ]}
+            />
+            <Pressable
+              style={styles.zoomBtn}
+              onPress={() => animateCamera(MIN_ZOOM, { x: 0, y: 0 }, 220)}
+            >
               <Maximize size={14} color={theme.foreground} strokeWidth={2.2} />
             </Pressable>
-            <View style={[styles.zoomDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }]} />
+            <View
+              style={[
+                styles.zoomDivider,
+                { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
+              ]}
+            />
             <Pressable style={styles.zoomBtn} onPress={() => zoomBy(1.2)}>
               <Text style={{ color: theme.foreground, fontSize: 18, fontWeight: '500' }}>+</Text>
             </Pressable>

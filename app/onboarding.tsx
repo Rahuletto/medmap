@@ -291,12 +291,14 @@ export default function OnboardingScreen() {
         className="flex-1"
         contentContainerClassName="px-5 pb-52 pt-12"
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
+        showsVerticalScrollIndicator={false}
+      >
         <View className="gap-8">
           <View className="gap-1">
             <Text
               className="text-4xl font-semibold text-foreground"
-              style={{ fontFamily: APP_FONTS.semibold }}>
+              style={{ fontFamily: APP_FONTS.semibold }}
+            >
               {currentStepContent.title}
             </Text>
 
@@ -368,13 +370,15 @@ export default function OnboardingScreen() {
 
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-        className="absolute inset-x-0 bottom-1 flex items-center justify-center px-4 pt-3">
+        className="absolute inset-x-0 bottom-1 flex items-center justify-center px-4 pt-3"
+      >
         <View className="flex-row gap-2">
           {step > 1 ? (
             <Button
               variant="outline"
               className="h-12 max-w-[120px] flex-1 rounded-full"
-              onPress={previousStep}>
+              onPress={previousStep}
+            >
               <Text className="text-lg">Back</Text>
             </Button>
           ) : null}
@@ -383,14 +387,16 @@ export default function OnboardingScreen() {
             <Button
               className="h-12 rounded-2xl bg-signature px-16 active:bg-signature/80"
               onPress={nextStep}
-              disabled={!canContinue}>
+              disabled={!canContinue}
+            >
               <Text className="text-lg font-semibold text-background">Continue</Text>
             </Button>
           ) : (
             <Button
               className="h-12 rounded-2xl bg-signature px-16 active:bg-signature/80"
               onPress={finishOnboarding}
-              disabled={!canFinish}>
+              disabled={!canFinish}
+            >
               <Text className="text-lg font-semibold text-background">
                 {saving ? 'Saving...' : 'Finish setup'}
               </Text>
@@ -458,9 +464,11 @@ function BloodGroupStep({
             onPress={() => onSelect(group)}
             className={`min-w-[22%] items-center rounded-2xl border px-4 py-3 ${
               active ? 'border-signature bg-signature' : 'border-border/70 bg-card/70'
-            }`}>
+            }`}
+          >
             <Text
-              className={`text-base font-semibold ${active ? 'text-white' : 'text-foreground'}`}>
+              className={`text-base font-semibold ${active ? 'text-white' : 'text-foreground'}`}
+            >
               {group}
             </Text>
           </Pressable>
@@ -489,7 +497,6 @@ function BodyMetricsStep({
         value={heightCm}
         min={120}
         max={230}
-        step={1}
         onChange={onChangeHeight}
       />
       <MetricStepper
@@ -498,7 +505,6 @@ function BodyMetricsStep({
         value={weightKg}
         min={25}
         max={220}
-        step={1}
         onChange={onChangeWeight}
       />
     </View>
@@ -511,7 +517,6 @@ function MetricStepper({
   value,
   min,
   max,
-  step,
   onChange,
 }: {
   label: string;
@@ -519,7 +524,6 @@ function MetricStepper({
   value: number | null;
   min: number;
   max: number;
-  step: number;
   onChange: (next: number | null) => void;
 }) {
   const [editing, setEditing] = React.useState(false);
@@ -531,25 +535,6 @@ function MetricStepper({
       setDraftValue(value === null ? '' : String(value));
     }
   }, [value, editing]);
-
-  const canDecrease = value !== null && value > min;
-  const canIncrease = value === null || value < max;
-
-  function decrease() {
-    if (value === null) {
-      onChange(min);
-      return;
-    }
-    onChange(Math.max(min, value - step));
-  }
-
-  function increase() {
-    if (value === null) {
-      onChange(min);
-      return;
-    }
-    onChange(Math.min(max, value + step));
-  }
 
   function startEditing() {
     setEditing(true);
@@ -649,7 +634,8 @@ function EditableListStep({
       {items.map((item, index) => (
         <View
           key={`${labelPrefix}-${index}`}
-          className="flex-row items-center border-b border-border/50 bg-background/60 px-3">
+          className="flex-row items-center border-b border-border/50 bg-background/60 px-3"
+        >
           <TextInput
             value={item}
             onChangeText={(value) => onChangeItem(index, value)}
@@ -703,11 +689,13 @@ function EmergencyContactsStep({
               <Pressable
                 onPress={() => onRemoveContact(index)}
                 className="rounded-lg px-2.5 py-1.5"
-                disabled={contacts.length === 1}>
+                disabled={contacts.length === 1}
+              >
                 <Text
                   className={`text-xs ${
                     contacts.length === 1 ? 'text-muted-foreground/50' : 'text-signature'
-                  }`}>
+                  }`}
+                >
                   Remove
                 </Text>
               </Pressable>
@@ -752,7 +740,8 @@ function EmergencyContactsStep({
                       onPress={() => {
                         onChangeContact(index, { relationship: item });
                         onCloseRelationshipSuggestions();
-                      }}>
+                      }}
+                    >
                       <Text className="text-sm text-foreground">{item}</Text>
                     </Pressable>
                   ))}
@@ -765,7 +754,8 @@ function EmergencyContactsStep({
 
       <Pressable
         onPress={onAddContact}
-        className="items-center rounded-2xl border border-dashed border-signature/60 bg-signature/10 px-4 py-3">
+        className="items-center rounded-2xl border border-dashed border-signature/60 bg-signature/10 px-4 py-3"
+      >
         <Text className="text-sm font-semibold text-signature">+ Add another contact</Text>
       </Pressable>
     </View>

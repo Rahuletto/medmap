@@ -4,7 +4,7 @@ import { Platform, TextInput, type TextInputProps } from 'react-native';
 
 function Input({
   className,
-  placeholderClassName,
+  placeholderClassName: _placeholderClassName,
   style,
   ...props
 }: TextInputProps & React.RefAttributes<TextInput>) {
