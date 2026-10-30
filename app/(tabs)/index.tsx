@@ -4,10 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useEmergencyData } from '@/lib/emergency-data-context';
 import { APP_FONTS } from '@/lib/fonts';
-import {
-  getMedicationChecklist,
-  setMedicationTaken,
-} from '@/lib/medical-records';
+import { getMedicationChecklist, setMedicationTaken } from '@/lib/medical-records';
 import type {
   MedicationChecklistItem,
   MedicationChecklistPeriod,
@@ -93,8 +90,7 @@ export default function HomeScreen() {
   const [activeVitalType, setActiveVitalType] = React.useState<Exclude<VitalType, 'weight'>>('bpm');
   const [inputValue, setInputValue] = React.useState('');
   const [saving, setSaving] = React.useState(false);
-  const [currentPeriod, setCurrentPeriod] =
-    React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
+  const [, setCurrentPeriod] = React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [selectedPeriod, setSelectedPeriod] =
     React.useState<MedicationChecklistPeriod>(getCurrentPeriod());
   const [togglingMedicationId, setTogglingMedicationId] = React.useState<string | null>(null);
@@ -197,7 +193,8 @@ export default function HomeScreen() {
         <ScrollView
           className="flex-1"
           contentContainerClassName="gap-5 px-4 pb-32 pt-6"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+        >
           <View className="flex-row items-center justify-between">
             <View className="gap-1">
               <Text className="text-3xl font-semibold" style={{ fontFamily: APP_FONTS.semibold }}>
@@ -211,7 +208,8 @@ export default function HomeScreen() {
               onPress={toggleColorScheme}
               size="icon"
               variant="ghost"
-              className="rounded-full">
+              className="rounded-full"
+            >
               <Icon as={colorScheme === 'dark' ? MoonStarIcon : SunIcon} className="size-5" />
             </Button>
           </View>
@@ -223,7 +221,8 @@ export default function HomeScreen() {
                   <View className="flex-row items-center justify-between">
                     <Text
                       className="text-sm text-white/85"
-                      style={{ fontFamily: APP_FONTS.regular }}>
+                      style={{ fontFamily: APP_FONTS.regular }}
+                    >
                       Current Weight
                     </Text>
                     <Icon as={ScaleIcon} className="size-4 text-white" />
@@ -231,7 +230,8 @@ export default function HomeScreen() {
                   <View>
                     <Text
                       className="text-5xl font-semibold text-white"
-                      style={{ fontFamily: APP_FONTS.semibold }}>
+                      style={{ fontFamily: APP_FONTS.semibold }}
+                    >
                       {formatWeightValue()}
                     </Text>
                     <Text className="text-xs text-white/75">kg</Text>
@@ -242,7 +242,8 @@ export default function HomeScreen() {
               <View className="flex-1 gap-3">
                 <Pressable onPress={() => openVitalShelf('calories')}>
                   <View
-                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}>
+                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.calories.cardClassName}`}
+                  >
                     <View className="flex-row items-center justify-between">
                       <Text className="text-sm text-fuchsia-100">
                         {VITAL_CONFIG.calories.label}
@@ -251,7 +252,8 @@ export default function HomeScreen() {
                     </View>
                     <Text
                       className="text-3xl font-semibold text-white"
-                      style={{ fontFamily: APP_FONTS.semibold }}>
+                      style={{ fontFamily: APP_FONTS.semibold }}
+                    >
                       {formatVitalValue(vitals.calories)}
                     </Text>
                   </View>
@@ -259,14 +261,16 @@ export default function HomeScreen() {
 
                 <Pressable onPress={() => openVitalShelf('bpm')}>
                   <View
-                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.bpm.cardClassName}`}>
+                    className={`min-h-24 justify-between rounded-3xl p-4 ${VITAL_CONFIG.bpm.cardClassName}`}
+                  >
                     <View className="flex-row items-center justify-between">
                       <Text className="text-sm text-white/90">{VITAL_CONFIG.bpm.label}</Text>
                       <Icon as={HeartPulseIcon} className="size-4 text-white" />
                     </View>
                     <Text
                       className="text-3xl font-semibold text-white"
-                      style={{ fontFamily: APP_FONTS.semibold }}>
+                      style={{ fontFamily: APP_FONTS.semibold }}
+                    >
                       {formatVitalValue(vitals.bpm)}
                     </Text>
                   </View>
@@ -277,12 +281,14 @@ export default function HomeScreen() {
             <View className="flex-row gap-3">
               <Pressable className="flex-1" onPress={() => openVitalShelf('steps')}>
                 <View
-                  className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}>
+                  className={`min-h-28 justify-between rounded-3xl p-4 ${VITAL_CONFIG.steps.cardClassName}`}
+                >
                   <Text className="text-sm text-sky-950/80">{VITAL_CONFIG.steps.label}</Text>
                   <View className="flex-row items-end justify-between">
                     <Text
                       className="text-3xl font-semibold text-sky-950"
-                      style={{ fontFamily: APP_FONTS.semibold }}>
+                      style={{ fontFamily: APP_FONTS.semibold }}
+                    >
                       {formatVitalValue(vitals.steps)}
                     </Text>
                     <Text className="text-xs text-sky-950/70">steps</Text>
@@ -307,19 +313,22 @@ export default function HomeScreen() {
               <Button
                 variant="outline"
                 className="flex-1 rounded-full"
-                onPress={() => openVitalShelf('calories')}>
+                onPress={() => openVitalShelf('calories')}
+              >
                 <Text>Add calorie</Text>
               </Button>
               <Button
                 variant="outline"
                 className="flex-1 rounded-full"
-                onPress={() => openVitalShelf('bpm')}>
+                onPress={() => openVitalShelf('bpm')}
+              >
                 <Text>Add heart rate</Text>
               </Button>
               <Button
                 variant="outline"
                 className="flex-1 rounded-full"
-                onPress={() => openVitalShelf('steps')}>
+                onPress={() => openVitalShelf('steps')}
+              >
                 <Text>Add steps</Text>
               </Button>
             </View>
@@ -389,9 +398,11 @@ export default function HomeScreen() {
                       onPress={() => setSelectedPeriod(entry)}
                       className={`rounded-full border px-4 py-2 ${
                         isSelected ? 'border-foreground bg-foreground' : 'border-border bg-muted'
-                      }`}>
+                      }`}
+                    >
                       <Text
-                        className={`text-xs font-semibold ${isSelected ? 'text-background' : 'text-foreground'}`}>
+                        className={`text-xs font-semibold ${isSelected ? 'text-background' : 'text-foreground'}`}
+                      >
                         {entry}
                       </Text>
                     </Pressable>
@@ -428,7 +439,8 @@ export default function HomeScreen() {
                       task.taken
                         ? 'border-emerald-400/40 bg-emerald-500/10'
                         : 'border-border bg-background'
-                    }`}>
+                    }`}
+                  >
                     <View className="flex-row items-center justify-between gap-3">
                       <View className="flex-1">
                         <Text className="text-sm font-semibold">{task.name}</Text>
@@ -438,7 +450,8 @@ export default function HomeScreen() {
                       <View
                         className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
                           task.taken ? 'bg-emerald-500/20' : 'bg-zinc-500/15 dark:bg-zinc-400/15'
-                        }`}>
+                        }`}
+                      >
                         {task.taken ? (
                           <Icon as={CheckIcon} className="size-3.5 text-emerald-500" />
                         ) : null}
@@ -447,7 +460,8 @@ export default function HomeScreen() {
                             task.taken
                               ? 'text-emerald-600 dark:text-emerald-300'
                               : 'text-muted-foreground'
-                          }`}>
+                          }`}
+                        >
                           {task.taken ? 'Taken' : 'Pending'}
                         </Text>
                       </View>
@@ -464,10 +478,12 @@ export default function HomeScreen() {
         visible={activeShelf !== null}
         transparent
         animationType="slide"
-        onRequestClose={closeShelf}>
+        onRequestClose={closeShelf}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          className="flex-1 justify-end">
+          className="flex-1 justify-end"
+        >
           <Pressable className="flex-1" onPress={closeShelf} />
           <View className="rounded-t-3xl border-t border-border bg-background px-5 pb-10 pt-6">
             <View className="mb-6 flex-row items-center justify-between">
@@ -499,8 +515,6 @@ export default function HomeScreen() {
                 </Button>
               </>
             ) : null}
-
-
           </View>
         </KeyboardAvoidingView>
       </Modal>

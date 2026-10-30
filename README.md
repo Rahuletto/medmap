@@ -108,6 +108,19 @@ npm run android
 npm run web
 ```
 
+### Lint and formatting
+
+Linting is handled by `oxlint` and formatting by `oxfmt`. Configuration lives in `.oxlintrc.json` and `.oxfmtrc.json`.
+
+```bash
+npm run lint          # report correctness errors and suspicious warnings
+npm run lint:fix      # auto-fix supported lint findings
+npm run format        # format files with oxfmt
+npm run format:check  # verify formatting without writing files
+```
+
+Correctness rules are reported as errors and suspicious rules as warnings. `dist`, `build`, `.next`, and `node_modules` are ignored. The existing Prettier config is kept alongside the new tooling.
+
 ## Production Notes
 
 - Keep environment variables injected per environment.

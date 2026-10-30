@@ -8,7 +8,7 @@ type Props = {
   border: string;
 };
 
-export const MapHeader = ({ title, foreground, border }: Props) => {
+export const MapHeader = ({ title, foreground, border: _border }: Props) => {
   return (
     <View style={[styles.wrapper]}>
       <Text className="text-2xl font-semibold" style={{ color: foreground, letterSpacing: -0.4 }}>
