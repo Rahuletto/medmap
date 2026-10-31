@@ -61,6 +61,7 @@
   },
   "overrides": {
     "@clerk/clerk-react": "^5.61.6",
+    "form-data": "^4.0.6",
     "glob": "^14.0.6",
     "postcss-selector-parser": "^6.1.5",
     "uuid": "^11.1.1",

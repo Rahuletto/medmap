@@ -67,6 +67,7 @@
     "@clerk/clerk-react": "^5.61.6",
     "uuid": "^11.1.1",
     "postcss-selector-parser": "^6.1.5",
-    "glob": "^14.0.6"
+    "glob": "^14.0.6",
+    "form-data": "^4.0.6"
   }
 }
