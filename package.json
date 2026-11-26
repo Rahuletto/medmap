@@ -64,6 +64,7 @@
   },
   "private": true,
   "overrides": {
-    "@clerk/clerk-react": "^5.61.6"
+    "@clerk/clerk-react": "^5.61.6",
+    "browserslist": "^4.28.7"
   }
 }
