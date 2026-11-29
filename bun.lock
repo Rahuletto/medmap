@@ -5,7 +5,7 @@
     "": {
       "name": "medmap",
       "dependencies": {
-        "@clerk/clerk-expo": "^2.16.1",
+        "@clerk/clerk-expo": "^2.19.36",
         "@react-native-community/datetimepicker": "8.4.4",
         "@react-navigation/native": "^7.0.0",
         "@rn-primitives/avatar": "^1.2.0",
