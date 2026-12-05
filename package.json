@@ -64,6 +64,7 @@
   },
   "private": true,
   "overrides": {
-    "@clerk/clerk-react": "^5.61.6"
+    "@clerk/clerk-react": "^5.61.6",
+    "uuid": "^11.1.1"
   }
 }
